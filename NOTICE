@@ -32,3 +32,13 @@ pulp-platform bootrom
     rtl/vendor/boot_rom.sv
     Copyright 2020 ETH Zurich and University of Bologna, author Robert Balas.
     Solderpad Hardware License 0.51.
+
+pulp-platform axi
+    third_party/axi (submodule), v0.39.9
+    https://github.com/pulp-platform/axi
+    Solderpad Hardware License 0.51. Full text in third_party/axi/LICENSE.
+
+    rtl/vendor/axi_lite_{to_axi,demux,mux,xbar}.sv are generated from that
+    submodule by tools/vendor-pulp-sv.py, which inlines the macro headers and
+    drops the interface-port wrappers because Vivado's IP packager flattens
+    sources into one directory. They are not committed.
