@@ -7,6 +7,12 @@ CVA5
     https://github.com/openhwfoundation/cva5
     Apache License 2.0. Full text in components/cva5/LICENSE.
 
+CVA5 PYNQ-Z2 wrapper
+    rtl/cva5_top.v, rtl/cva5_wrapper.sv
+    Copyright © 2024 Chris Keilbart, developed under the supervision of
+    Dr. Lesley Shannon, Reconfigurable Computing Lab, Simon Fraser University.
+    Apache License 2.0, stated in each file's header. Modified for this repo.
+
 pulp-platform riscv-dbg
     third_party/riscv-dbg (submodule), v0.10.1
     https://github.com/pulp-platform/riscv-dbg

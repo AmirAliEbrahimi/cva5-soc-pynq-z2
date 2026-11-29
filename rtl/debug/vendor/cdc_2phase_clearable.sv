@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: SHL-0.51
 // ----------------------------------------------------------------------------
 // Local copy of common_cells v1.24.0 src/cdc_2phase_clearable.sv, modified for
 // Vivado IP packaging: ipx::package_project -import_files flattens all sources

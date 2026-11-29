@@ -1,4 +1,6 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+ *
  * dm_sba_axil -- bridges the riscv-dbg System Bus Access master port
  * (OBI-like: req held until gnt, then one r_valid per transaction, reads and
  * writes alike, one outstanding) to an AXI4-Lite master.

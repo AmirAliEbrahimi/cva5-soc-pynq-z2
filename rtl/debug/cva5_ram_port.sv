@@ -58,7 +58,7 @@
  * three-input mux per bit to the address, data and byte enables. The core
  * cannot be given less than that while anything else reaches this RAM.
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  */
 
 module cva5_ram_port #(

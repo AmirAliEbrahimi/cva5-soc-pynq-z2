@@ -8,6 +8,7 @@
 # ============================================================================
 
 ROOT      := $(abspath $(CURDIR)/..)
+# The preload image generator comes from the core submodule
 ELF2HW    := $(ROOT)/components/cva5/tools/elf-to-hw-init.py
 
 CROSS     ?= riscv64-unknown-elf-
@@ -39,6 +40,7 @@ memtest: memtest.elf
 # without a debugger. ram.sim is a by-product of the same tool.
 ram: ram.mif
 ram.mif: hello.elf
+	@test -f $(ELF2HW) || { echo "$(ELF2HW) is missing: run 'git submodule update --init'"; exit 1; }
 	python3 $(ELF2HW) $(CROSS) $(RAM_BASE) $$(( $(RAM_WORDS) * 4 )) $< ram.mif ram.sim
 
 clean:

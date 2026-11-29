@@ -1,4 +1,6 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+ *
  * dm_mem_port -- gives CVA5 both instruction and data access to the riscv-dbg
  * Debug Module's memory (debug ROM, program buffer, abstract data, flags).
  *

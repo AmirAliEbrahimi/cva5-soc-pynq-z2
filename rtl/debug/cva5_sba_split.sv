@@ -33,7 +33,7 @@
  * The response-phase select is registered at the address handshake anyway, so
  * B and R do not depend on that second property.
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  */
 
 module cva5_sba_split #(

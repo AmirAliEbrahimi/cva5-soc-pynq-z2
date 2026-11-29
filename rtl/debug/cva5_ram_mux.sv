@@ -62,7 +62,7 @@
  * aborted transaction has to have its valids withdrawn before reset is
  * released, not after, or the mux grants a master that has already gone.
  *
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  */
 
 module cva5_ram_mux #(

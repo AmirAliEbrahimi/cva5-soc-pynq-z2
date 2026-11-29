@@ -1,4 +1,6 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+ *
  * cva5_debug_subsys -- RISC-V External Debug Support (spec 0.13.2) for CVA5
  * using pulp-platform/riscv-dbg:
  *   dmi_jtag (DTM, BSCANE2 USER3/USER4 variant) -> dm_top (DM) -> SBA -> AXI4-Lite
