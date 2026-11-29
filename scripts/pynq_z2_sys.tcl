@@ -1,0 +1,244 @@
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+#==============================================================================
+# CVA5 SoC block design for the PYNQ-Z2
+#
+# A CVA5 (RISC-V) soft SoC that runs from block memory inside the core, with a
+# UART for the console and a CLINT for the timer and software interrupts. One
+# slide switch (SW0) drives the system reset. The debug module is inside
+# cva5_top and reaches the host through the FPGA's own BSCANE2 tap, so JTAG
+# costs no pins.
+#
+# Build order, from the repository root:
+#   make -C sw ram
+#   vivado -mode batch -source scripts/package_as_ip_pynq_z2.tcl
+#   vivado -mode batch -source scripts/package_openhw_ips.tcl
+#   vivado -mode batch -source scripts/pynq_z2_sys.tcl
+#
+# Then open ./vivado/CVA5BD/CVA5BD.xpr and run synthesis and implementation.
+#
+# Install the PYNQ-Z2 board files before running:
+#   https://github.com/Digilent/vivado-boards
+#==============================================================================
+
+# ---- Project --------------------------------------------------------------
+create_project -force -part xc7z020clg400-1 CVA5BD ./vivado/CVA5BD
+set_property board_part tul.com.tw:pynq-z2:part0:1.0 [current_project]
+set_property ip_repo_paths [list ./vivado/ip_repo ./vivado/ip_repo_openhw] \
+    [current_project]
+update_ip_catalog
+
+create_bd_design "soc"
+
+# ---- UART -----------------------------------------------------------------
+# The board's USB-UART bridge is wired to the PS on MIO, not to the PL, so the
+# PL UART comes out as external pins and goes to a PMOD. See the XDC.
+#
+# cva5_uart is lowRISC's UART behind an AXI4-Lite adapter. It keeps
+# axi_uartlite's register map, so sw/soc.h needs no change for it. The baud
+# rate is a module parameter rather than an IP setting, and its default is
+# 115200. Nothing here overrides it, so the terminal wants 115200 8N1.
+create_bd_cell -type ip -vlnv xilinx.com:user:cva5_uart:1.0 cva5_uart_0
+make_bd_pins_external -name uart_tx [get_bd_pins cva5_uart_0/tx]
+make_bd_pins_external -name uart_rx [get_bd_pins cva5_uart_0/rx]
+
+# ---- Reset ----------------------------------------------------------------
+# The polarity of the external reset is declared on the port below, not here.
+# proc_sys_reset's C_EXT_RESET_HIGH is read-only in Vivado 2025.1, since it
+# takes its polarity by propagation from whatever drives ext_reset_in, so
+# setting it directly fails:
+#
+#   CRITICAL WARNING: [BD 41-737] Cannot set the parameter C_EXT_RESET_HIGH on
+#                     /proc_sys_reset_0. It is read-only.
+#
+# It failed silently in the way that mattered. The design still came up active
+# low, because the same net drives clk_wiz_0/resetn and that pin's polarity
+# propagated into the port, so the whole reset chain took its sense from the
+# clk_wiz connection. That is not something to leave implicit.
+create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 proc_sys_reset_0
+
+# ---- Clock ----------------------------------------------------------------
+create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wiz:6.0 clk_wiz_0
+# Active-low reset to match. This renames the port from 'reset' to 'resetn'.
+set_property -dict [list CONFIG.RESET_TYPE {ACTIVE_LOW}] [get_bd_cells clk_wiz_0]
+# The board rule creates the sys_clock port and then sets its frequency, and
+# complains about its own intermediate step on the way:
+#
+#   WARNING: [BD 5-670] It is required to provide a frequency value for a user
+#            created input clock port.
+#
+# The advice is addressed to whoever creates the port, and that is Vivado. The
+# INFO lines after it show the rule creating sys_clock and setting FREQ_HZ to
+# the board's 125 MHz. Creating the port here instead, with -freq_hz, would
+# answer the warning and take the clock pin constraint away from the board file
+# with it: constraints/pynq_z2_cva5.xdc deliberately does not constrain that
+# pin, so it would have to grow a PACKAGE_PIN and a create_clock that the board
+# file supplies today. Not worth it for a warning the tool raises about itself.
+apply_bd_automation -rule xilinx.com:bd_rule:board \
+  -config { Board_Interface {sys_clock ( System Clock ) } Manual_Source {Auto}} \
+  [get_bd_pins clk_wiz_0/clk_in1]
+
+# ---- One switch drives both resets, active low ----------------------------
+# Created rather than externalised, so the polarity is stated once, on the
+# port, and both consumers take it from there. Switch down is reset asserted,
+# switch up is run.
+create_bd_port -dir I -type rst reset_sw
+set_property CONFIG.POLARITY ACTIVE_LOW [get_bd_ports reset_sw]
+connect_bd_net [get_bd_ports reset_sw] [get_bd_pins proc_sys_reset_0/ext_reset_in]
+connect_bd_net [get_bd_ports reset_sw] [get_bd_pins clk_wiz_0/resetn]
+
+connect_bd_net [get_bd_pins clk_wiz_0/clk_out1] [get_bd_pins proc_sys_reset_0/slowest_sync_clk]
+connect_bd_net [get_bd_pins clk_wiz_0/locked]   [get_bd_pins proc_sys_reset_0/dcm_locked]
+
+# ---- Processor ------------------------------------------------------------
+create_bd_cell -type ip -vlnv xilinx.com:user:cva5_top:1.0 cva5_top_0
+# 128 KB of main memory, preloaded from sw/ram.mif. The parameter is the bare
+# name "ram.mif" because tdp_ram's $readmemh resolves it against the
+# out-of-context synthesis run directory and nowhere else, which is why
+# package_as_ip_pynq_z2.tcl puts the file inside the packaged IP.
+set_property -dict [list CONFIG.WORDS {32768} CONFIG.LOCAL_MEM {ram.mif}] \
+    [get_bd_cells cva5_top_0]
+connect_bd_net [get_bd_pins cva5_top_0/clk]  [get_bd_pins clk_wiz_0/clk_out1]
+connect_bd_net [get_bd_pins cva5_top_0/rstn] [get_bd_pins proc_sys_reset_0/peripheral_aresetn]
+
+# ---- Clock and reset handles ----------------------------------------------
+set sys_clk  [get_bd_pins clk_wiz_0/clk_out1]
+set sys_rstn [get_bd_pins proc_sys_reset_0/peripheral_aresetn]
+
+connect_bd_net $sys_clk  [get_bd_pins cva5_uart_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins cva5_uart_0/rstn]
+
+# ---- CLINT ----------------------------------------------------------------
+# A peripheral on the bus, not something inside the CPU IP. Two nets go back to
+# cva5_top and they are interrupts, not data: RISC-V gives the timer and
+# software interrupts their own mip bits, MTIP at cause 7 and MSIP at cause 3,
+# so they come from the CLINT directly.
+#
+# mtime's 64-bit count does not go back. It fed one CSR, time and timeh, and
+# the core reports that CSR as unimplemented, so software reads the count where
+# this peripheral publishes it, at CLINT_BASE + 0xBFF8. The port stays on the
+# IP, unconnected, for a second hart or a wfi test that wants it.
+#
+# Reset from rstn alone and never from ndmreset, because the debugger reaches
+# this peripheral over the system bus: mtimecmp and the pending bits survive a
+# program reload, so a test has to put the CLINT into a known state before
+# trusting it.
+create_bd_cell -type ip -vlnv xilinx.com:user:cva5_clint_axi:1.0 cva5_clint_0
+connect_bd_net $sys_clk  [get_bd_pins cva5_clint_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins cva5_clint_0/rstn]
+connect_bd_net [get_bd_pins cva5_clint_0/mtip] [get_bd_pins cva5_top_0/mtip]
+connect_bd_net [get_bd_pins cva5_clint_0/msip] [get_bd_pins cva5_top_0/msip]
+
+# ---- The core's other two inputs ------------------------------------------
+# external is MEIP. With no PLIC in this system there is nothing to aggregate,
+# so the UART's interrupt goes straight to it. That is a real wire rather than
+# a tie-off and it costs nothing, because cva5_uart holds its interrupt enable
+# clear at reset (UART_CTRL_IE in sw/soc.h), so the line cannot assert until
+# software asks for it. A PLIC later takes this pin and the UART becomes one of
+# its sources.
+connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins cva5_top_0/external]
+
+# cpu_halt is active high and held low. It existed so a host processor could
+# hold the core while it wrote main memory; there is none here, and the debug
+# module's haltreq does that job over JTAG. xlconstant is a Xilinx IP, but it
+# is a literal rather than logic, in the same class as clk_wiz and
+# proc_sys_reset: there is nothing to replace it with.
+create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant:1.1 const_zero
+set_property -dict [list CONFIG.CONST_WIDTH {1} CONFIG.CONST_VAL {0}] \
+    [get_bd_cells const_zero]
+connect_bd_net [get_bd_pins const_zero/dout] [get_bd_pins cva5_top_0/cpu_halt]
+
+# Left unconnected on purpose: ndmreset, an output that nothing here takes a
+# reset from, and cva5_top's two AXI slave ports into main memory, s_axi_ext
+# and s_axi_acc. Those carried a host processor and an accelerator's DMA in the
+# design this came from, and that design built with s_axi_acc unconnected
+# whenever the accelerator was absent, which is the normal case. Loading a
+# program is JTAG's job here.
+
+# ---- Peripheral interconnect ----------------------------------------------
+# One AXI4-Lite crossbar. Two slave ports, the CPU's peripheral bus and the
+# debug module's system bus access, and one master port per peripheral. Nothing
+# on this bus bursts: main memory is answered inside cva5_top and the
+# peripherals are registers.
+#
+# The IP has six master ports and this system fills two. The other four are a
+# PLIC, an SPI, an I2C and an accelerator, and they are left alone on purpose:
+# rtl/axi/cva5_axi_xbar.sv is byte for byte the crossbar that built a working
+# bitstream, and the first bitstream from this repository is worth keeping
+# comparable to that one.
+#
+# The cost is that the decode still claims those four windows, so a stray
+# access to 0x0C000000, 0x20000000, 0x28000000 or 0x50000000 stalls the bus
+# instead of taking an access fault. Nothing in sw/soc.h names those addresses,
+# so only a bad pointer reaches them. Setting the four spare *_SIZE parameters
+# to 0 turns those windows into DECERR; trimming the ports is the real fix and
+# waits until there is a working bitstream to bisect against.
+create_bd_cell -type ip -vlnv xilinx.com:user:cva5_axi_xbar:1.0 axi_xbar_0
+connect_bd_net $sys_clk  [get_bd_pins axi_xbar_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins axi_xbar_0/rstn]
+
+connect_bd_intf_net [get_bd_intf_pins cva5_top_0/m_axi]     [get_bd_intf_pins axi_xbar_0/s_axi_cpu]
+connect_bd_intf_net [get_bd_intf_pins cva5_top_0/m_axi_dbg] [get_bd_intf_pins axi_xbar_0/s_axi_dbg]
+
+connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_uart]  [get_bd_intf_pins cva5_uart_0/s_axi]
+connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_clint] [get_bd_intf_pins cva5_clint_0/s_axi]
+
+# ---- Address map ----------------------------------------------------------
+# Every link here is point to point, so nothing in the block design decodes an
+# address. The crossbar decodes from its own parameters, whose defaults are
+# sw/soc.h's numbers, so sw/soc.h stays the single source of truth. The
+# segments below exist so the address editor describes what the hardware does.
+assign_bd_address
+
+# The segment's name is derived per master space and changes with the Vivado
+# version and with whether the slave cell has more than one interface, so try
+# the spellings rather than naming one.
+proc cva5_seg {args} {
+    foreach p $args {
+        set s [get_bd_addr_segs -quiet $p]
+        if {$s ne ""} { return $s }
+    }
+    return ""
+}
+
+# 4K, the aperture cva5_uart's 12-bit address port gives it. A wider range is
+# refused, because a segment cannot be larger than the slave's address block.
+# The crossbar decodes a 64 KB window to this port and the UART aliases within
+# it, exactly as axi_uartlite's four registers did.
+set uart_seg [cva5_seg {axi_xbar_0/m_axi_uart/SEG_cva5_uart_0_reg0} \
+                       {axi_xbar_0/m_axi_uart/SEG_cva5_uart_0_Reg} \
+                       {axi_xbar_0/m_axi_uart/SEG_cva5_uart_0_s_axi}]
+if {$uart_seg eq ""} { error "the crossbar's UART port has no address segment" }
+set_property offset 0x10000000 $uart_seg
+set_property range  4K         $uart_seg
+
+# 64K, matching cva5_clint_axi's 16-bit slave address port.
+set clint_seg [cva5_seg {axi_xbar_0/m_axi_clint/SEG_cva5_clint_0_reg0} \
+                        {axi_xbar_0/m_axi_clint/SEG_cva5_clint_0_Reg} \
+                        {axi_xbar_0/m_axi_clint/SEG_cva5_clint_0_s_axi}]
+if {$clint_seg eq ""} { error "the crossbar's CLINT port has no address segment" }
+set_property offset 0x02000000 $clint_seg
+set_property range  64K        $clint_seg
+
+# ---- Finalise -------------------------------------------------------------
+regenerate_bd_layout
+validate_bd_design
+
+make_wrapper -files [get_files ./vivado/CVA5BD/CVA5BD.srcs/sources_1/bd/soc/soc.bd] -top
+add_files ./vivado/CVA5BD/CVA5BD.gen/sources_1/bd/soc/hdl/soc_wrapper.v
+update_compile_order -fileset sources_1
+
+# ---- Constraints ----------------------------------------------------------
+add_files -fileset constrs_1 -norecurse ./constraints/pynq_z2_cva5.xdc
+
+# The JTAG clock, its clock-domain crossing and the waiver for the methodology
+# check they provoke are implementation only. They all name cells inside
+# cva5_top, a packaged IP synthesised out of context: during top-level
+# synthesis that hierarchy is a black box, so every query inside it returns
+# nothing and the constraints fail with "No valid object(s) found" even though
+# the implementation run resolves them fine. And a waiver created in an
+# interactive session does nothing for a run, so it has to be in the build.
+add_files -fileset constrs_1 -norecurse ./constraints/pynq_z2_jtag.xdc
+set_property USED_IN {implementation} \
+    [get_files ./constraints/pynq_z2_jtag.xdc]
+
+close_project
