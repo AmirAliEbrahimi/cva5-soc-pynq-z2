@@ -2,6 +2,7 @@
 # ============================================================================
 #  make            build hello.elf and ram.mif, the image the bitstream preloads
 #  make memtest    build memtest.elf
+#  make csrs       build csrs.elf, the CSR and interrupt checks
 #  make clean
 #
 #  Override on the command line, e.g. make CROSS=riscv32-unknown-elf-
@@ -25,7 +26,7 @@ CFLAGS    := -march=$(ARCH) -mabi=$(ABI) -Os -g -ffreestanding -nostdlib -I. \
              -Wl,--build-id=none
 COMMON    := crt0.S trap.S puts.c
 
-.PHONY: all ram memtest clean
+.PHONY: all ram memtest csrs clean
 all: ram
 
 hello.elf: $(COMMON) hello.c $(HDRS) $(LDSCRIPT)
@@ -35,6 +36,13 @@ memtest.elf: $(COMMON) memtest.c $(HDRS) $(LDSCRIPT)
 	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) memtest.c -lgcc -o $@
 
 memtest: memtest.elf
+
+# The CSR and interrupt checks. csrs_trap.S replaces trap.S's handler for this
+# program only; both are linked, and csrs.c points mtvec at the one it wants.
+csrs.elf: $(COMMON) csrs.c csrs_trap.S $(HDRS) $(LDSCRIPT)
+	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) csrs.c csrs_trap.S -lgcc -o $@
+
+csrs: csrs.elf
 
 # The image the bitstream preloads, so a freshly programmed board prints
 # without a debugger. ram.sim is a by-product of the same tool.
