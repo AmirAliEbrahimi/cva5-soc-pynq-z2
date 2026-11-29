@@ -22,8 +22,14 @@ RAM_WORDS ?= 32768
 
 LDSCRIPT  := fpga_link.ld
 HDRS      := soc.h stdio.h
+# --no-warn-rwx-segments: the image is one LOAD segment marked RWX, and that is
+# an accurate description of this hardware. Main memory is a single tdp_ram
+# with no MMU and no protection unit, so there is nothing that could enforce a
+# split between executable and writable; the warning is aimed at hosted systems
+# where W^X means something. Separate PHDRS would only make the linker script
+# say something the hardware does not do.
 CFLAGS    := -march=$(ARCH) -mabi=$(ABI) -Os -g -ffreestanding -nostdlib -I. \
-             -Wl,--build-id=none
+             -Wl,--build-id=none -Wl,--no-warn-rwx-segments
 COMMON    := crt0.S trap.S puts.c
 
 .PHONY: all ram memtest csrs clean
