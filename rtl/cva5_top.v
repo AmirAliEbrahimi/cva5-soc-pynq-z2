@@ -71,9 +71,10 @@ module cva5_top
         input mtip,
         input msip,
 
-        //From cva5_plic_axi: the external interrupt. Three interrupt inputs in
-        //total now, which is the whole of what RISC-V gives a hart -- however
-        //many peripherals the bus grows, they arrive through this one.
+        //The external interrupt, mip.MEIP. Three interrupt inputs in total,
+        //which is the whole of what RISC-V gives a hart: however many
+        //peripherals the bus grows, they arrive through this one. Tie low
+        //until an interrupt controller is added.
         input external,
 
         //Debug System Bus Access, AXI4-Lite master
@@ -105,10 +106,11 @@ module cva5_top
         input cpu_halt,
 
         //External AXI4 slave into main memory, shared with the debugger by
-        //cva5_ram_mux. The address bus is $clog2(WORDS)+2 bits so the
-        //packaged IP offers exactly the 128 KB the RAM is -- see
-        //README.pynq_z2.md on why a slave port is narrow and a master port is
-        //not. It is written from WORDS rather than from the RAM_ADDR_W
+        //cva5_ram_mux. The address bus is $clog2(WORDS)+2 bits because Vivado
+        //infers a packaged IP's address block from the width of its AXI
+        //address port, so this offers exactly the 128 KB the RAM is. A master
+        //port is the opposite case and stays 32 bits, since it has to reach
+        //every region. It is written from WORDS rather than from the RAM_ADDR_W
         //localparam below because a port list cannot reference one, and
         //RAM_ADDR_W must not go back in the parameter list: as a parameter
         //with a dependency on WORDS it trips IP_Flow 19-818, which is the

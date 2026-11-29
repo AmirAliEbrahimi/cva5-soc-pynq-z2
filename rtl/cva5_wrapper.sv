@@ -81,7 +81,7 @@ module cva5_wrapper
         input logic mtip,
         input logic msip,
 
-        //From cva5_plic_axi: the external interrupt, mip.MEIP. One wire for
+        //The external interrupt, mip.MEIP. One wire for
         //every device on the bus, which is the PLIC's whole purpose -- it
         //decides which device interrupt is the highest priority one pending,
         //and software asks it which by claiming.
@@ -129,7 +129,8 @@ module cva5_wrapper
         //The address bus is RAM_ADDR_W+2 bits, not 32: Vivado infers a
         //packaged IP's address block from the width of its AXI address port,
         //so this offers exactly the 128 KB the RAM is and nothing wider.
-        //Master ports obey the opposite rule -- see README.pynq_z2.md.
+        //Master ports are the opposite case and stay 32 bits, since they have
+        //to reach every region.
         input  logic [RAM_ID_W-1:0]    s_axi_ext_awid,
         input  logic [RAM_ADDR_W+1:0]  s_axi_ext_awaddr,
         input  logic [7:0]             s_axi_ext_awlen,
@@ -165,9 +166,9 @@ module cva5_wrapper
         //only in who drives them and in where they sit in the arbitration.
         //
         //Two ports rather than one shared externally: arbitration that lives
-        //inside cva5_top is arbitration cva5_ram_mux already implements and
-        //test_benches/debug covers. Joining the PS and the DMA outside would
-        //put half of it in the block design, where nothing checks it.
+        //inside cva5_top is arbitration cva5_ram_mux already implements.
+        //Joining the PS and the DMA outside would put half of it in the block
+        //design, where nothing checks it.
         input  logic [RAM_ID_W-1:0]    s_axi_acc_awid,
         input  logic [RAM_ADDR_W+1:0]  s_axi_acc_awaddr,
         input  logic [7:0]             s_axi_acc_awlen,
@@ -224,7 +225,7 @@ module cva5_wrapper
     //Instantiates a CVA5 processor using local memory.
     //
     //The address map follows CVA6's, so that the choices are a CORE-V
-    //convention rather than ours. examples/sw/soc.h is the software copy and
+    //convention rather than ours. sw/soc.h is the software copy and
     //carries the full table; the parts this wrapper decides are:
     //
     //  0x0000_0000   4 KB   Debug Module -- ROM, program buffer, data regs
@@ -258,7 +259,7 @@ module cva5_wrapper
     //Core clock in MHz. The CLINT's prescaler divides by this to get a
     //one-microsecond mtime tick, so a clock change here is the only edit
     //needed to keep mtime meaning microseconds. pynq_z2_sys.tcl's clk_wiz
-    //produces 100 MHz; examples/sw/soc.h carries the same number as CLINT_HZ.
+    //produces 100 MHz; sw/soc.h carries the same number as CLINT_HZ.
     localparam int unsigned CLOCK_MHZ = 100;
     //Boot ROM, at CVA6's address. Two instructions: the reset vector points
     //here and the ROM jumps to APP_ENTRY, so the core comes out of reset into
@@ -267,13 +268,13 @@ module cva5_wrapper
     localparam logic [31:0] ROM_BASE = 32'h0001_0000;
     localparam logic [31:0] RAM_BASE = 32'h8000_0000;
 
-    //Where a trap goes, and where execution starts. Nothing in examples/sw
+    //Where a trap goes, and where execution starts. Nothing in sw
     //writes mtvec, so RESET_TVEC is the trap vector for the whole life of the
     //program and has to be a real address: with the Debug Module at zero, the
     //reset value of zero would send every trap into the debug ROM.
     //
     //crt0.S puts its handler at the base of RAM and _start 0x40 above it, and
-    //examples/sw/fpga_link.ld asserts both. Change the 0x40 here and the link
+    //sw/fpga_link.ld asserts both. Change the 0x40 here and the link
     //fails rather than the board jumping into the middle of the handler.
     localparam logic [31:0] TRAP_VEC = RAM_BASE;
     localparam logic [31:0] APP_ENTRY = RAM_BASE + 32'h40;
@@ -486,7 +487,7 @@ module cva5_wrapper
     //access to these registers will trap".
     //
     //Software reads the time where the CLINT publishes it, at CLINT_BASE +
-    //0xBFF8. examples/sw already does; on a system with S-mode it is M-mode
+    //0xBFF8. sw already does; on a system with S-mode it is M-mode
     //firmware that fills the gap, which is why OpenSBI trap-and-emulates the
     //TIME CSR for platforms that do not implement it.
     logic [63:0] mtime;
