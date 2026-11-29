@@ -53,3 +53,12 @@ lowRISC UART
     to common_cells' fifo_v3 and the status register reporting axi_uartlite's
     bit assignment instead of lowRISC's. Not a submodule: one file, and the
     changes are not mechanical.
+
+CVA5 CLINT
+    rtl/vendor/cva5_clint.sv, rtl/vendor/cva5_clint_wrapper.sv
+    Copyright © 2024 Chris Keilbart, Mohammad Shahidzadeh.
+    Apache License 2.0, stated in each file's header.
+
+    Vendored by hand from the core's apu/clint/, with the modules renamed to
+    clear Vivado's flat namespace and TICKS_PER_USEC plumbed through so mtime
+    counts microseconds at this board's clock rate.
