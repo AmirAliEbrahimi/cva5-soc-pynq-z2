@@ -16,6 +16,9 @@
 usage_statistics_webtalk.*
 vivado*.backup.*
 
+# Vivado project tree, created by tools/build-bitstream.sh
+vivado/
+
 # build outputs
 build/
 

@@ -44,6 +44,18 @@ open_run impl_1
 report_timing_summary -file ./build/timing.rpt
 report_utilization    -file ./build/utilization.rpt
 
+# Vivado asks for this by name whenever set_bus_skew is in the design:
+#
+#   WARNING: [Timing 38-436] There are set_bus_skew constraint(s) in this
+#            design. Please run report_bus_skew to ensure that bus skew
+#            requirements are met.
+#
+# It is right to ask. set_bus_skew is not a timing exception, so the clock
+# group in constraints/pynq_z2_jtag.xdc does not cover it and the timing
+# summary above does not report it. This is the only check on the payload bound
+# across the debug module's clock-domain crossing.
+report_bus_skew -file ./build/bus_skew.rpt
+
 set wns [get_property STATS.WNS [get_runs impl_1]]
 set whs [get_property STATS.WHS [get_runs impl_1]]
 puts [format "pynq_z2: setup slack %s ns, hold slack %s ns" $wns $whs]
