@@ -25,6 +25,9 @@ build/
 *.bin
 *.map
 *.dis
+*.elf.*
+*.mif
+*.sim
 
 # simulation
 obj_dir/
