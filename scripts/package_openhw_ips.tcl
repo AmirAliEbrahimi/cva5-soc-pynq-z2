@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+#==============================================================================
+# Package the open-hardware AXI blocks as Vivado IP.
+#
+#   vivado -mode batch -source scripts/package_openhw_ips.tcl
+#
+# Run from the repository root, before pynq_z2_sys.tcl. Each IP lands in its own
+# directory under ./vivado/ip_repo_openhw, which pynq_z2_sys.tcl adds to the
+# project's IP repository paths alongside ./vivado/ip_repo, the CVA5 core IP
+# packaged by package_as_ip_pynq_z2.tcl.
+#
+# Needs the submodules:  git submodule update --init
+#==============================================================================
+
+# Sourced twice in one interactive Vivado session, `dict set` would add to
+# whatever these already held, and an IP removed from this file would go on
+# being packaged from the stale copy in memory. Start from nothing.
+unset -nocomplain openhw_ips openhw_busifs openhw_descs
+
+set openhw_repo ./vivado/ip_repo_openhw
+
+# Shared with package_as_ip_pynq_z2.tcl. Defines cva5_ip_metadata, and its
+# header records the packager's warnings: the two it answers and the two
+# nothing here can.
+source ./scripts/ip_metadata.tcl
+
+# The self-contained copies of pulp's AXI4-Lite sources are build products, not
+# committed, so regenerate them here rather than trusting whatever is on disk.
+puts "==> regenerating rtl/vendor from third_party/axi"
+exec python3 tools/vendor-pulp-sv.py >@stdout 2>@stderr
+
+# Each entry: IP name -> source files in compile order, packages and leaf
+# modules first, the wrapper last. Vivado is told the top module explicitly
+# below and does its own dependency analysis.
+#
+# A stale entry is reported as IP_Flow 19-3833, an unreferenced file not
+# packaged, and that warning is the only check on these lists. Worth keeping
+# the log clean enough that one line stands out.
+#
+# Only one IP here may carry axi_pkg, or two packaged IPs in one block design
+# would both define it. The crossbar needs it, since axi_lite_xbar's
+# configuration struct is an axi_pkg type, which is why the AXI4-Lite fan-out
+# lives inside it rather than in an IP of its own.
+dict set openhw_ips cva5_axi_xbar {
+    third_party/axi/src/axi_pkg.sv
+    third_party/common_cells/src/cf_math_pkg.sv
+    third_party/common_cells/src/lzc.sv
+    third_party/common_cells/src/counter.sv
+    third_party/common_cells/src/delta_counter.sv
+    third_party/common_cells/src/rr_arb_tree.sv
+    third_party/common_cells/src/addr_decode.sv
+    third_party/common_cells/src/fifo_v3.sv
+    third_party/common_cells/src/spill_register_flushable.sv
+    third_party/common_cells/src/spill_register.sv
+    third_party/axi/src/axi_err_slv.sv
+    rtl/vendor/axi_lite_to_axi.sv
+    rtl/vendor/axi_lite_demux.sv
+    rtl/vendor/axi_lite_mux.sv
+    rtl/vendor/axi_lite_xbar.sv
+    rtl/axi/cva5_axi_xbar.sv
+}
+
+# lowRISC's UART, replacing Xilinx's axi_uartlite and keeping its register map.
+# The note at the top of rtl/vendor/uart.sv has the divergences from lowRISC.
+#
+# fifo_v3 appears here and in cva5_axi_xbar, the only module two packaged IPs in
+# one block design share. The axi_pkg hazard above is specific to packages,
+# which are compilation-unit scoped; identical copies of a module are not the
+# same problem. If synthesis does complain that fifo_v3 is declared more than
+# once, the fix is a renamed vendored copy for this IP, not a change to the UART.
+dict set openhw_ips cva5_uart {
+    third_party/common_cells/src/fifo_v3.sv
+    rtl/vendor/uart.sv
+    rtl/axi/cva5_uart.sv
+}
+
+# The CLINT, as a peripheral rather than something inside the CPU IP. mtime,
+# mtip and msip leave as plain nets and land on cva5_top's interrupt inputs.
+dict set openhw_ips cva5_clint_axi {
+    rtl/vendor/cva5_clint.sv
+    rtl/vendor/cva5_clint_wrapper.sv
+    rtl/axi/cva5_clint_axi.sv
+}
+
+# AXI interfaces Vivado infers from the port names, to be bound to the clock.
+# The crossbar's PLIC and SPI master ports are listed because the ports exist
+# on the IP even though this system has no device on them.
+dict set openhw_busifs cva5_axi_xbar {s_axi_cpu s_axi_dbg m_axi_uart m_axi_clint m_axi_plic m_axi_spi}
+dict set openhw_busifs cva5_uart {s_axi}
+dict set openhw_busifs cva5_clint_axi {s_axi}
+
+# One sentence per IP for the Vivado catalog, which is also what answers
+# IP_Flow 19-11888. Say what the block is and where it came from; the file
+# lists above carry the reasoning.
+dict set openhw_descs cva5_axi_xbar {AXI4-Lite crossbar (pulp-platform axi_lite_xbar) with the address decode built in from sw/soc.h, in place of the Xilinx AXI Interconnect}
+dict set openhw_descs cva5_uart {UART (lowRISC) behind an AXI4-Lite adapter, keeping axi_uartlite's register map}
+dict set openhw_descs cva5_clint_axi {RISC-V core-local interruptor: mtime, mtimecmp and msip, driving the hart's timer and software interrupts directly}
+
+foreach ip [dict keys $openhw_ips] {
+    set files [dict get $openhw_ips $ip]
+    set out   $openhw_repo/$ip
+
+    foreach f $files {
+        if {![file exists $f]} {
+            error "$ip: missing $f -- run 'git submodule update --init'"
+        }
+    }
+
+    puts "==> packaging $ip"
+    create_project -force -part xc7z020clg400-1 ${ip}_pkg ./vivado/${ip}_pkg
+    add_files -norecurse $files
+    set_property top $ip [current_fileset]
+    update_compile_order -fileset sources_1
+
+    ipx::package_project -root_dir $out -vendor xilinx.com -library user \
+        -taxonomy /UserIP -import_files -set_current false -force
+    ipx::unload_core $out/component.xml
+    ipx::edit_ip_in_project -upgrade true -name ${ip}_edit -directory $out \
+        $out/component.xml
+    ipx::update_source_project_archive -component [ipx::current_core]
+
+    # Vivado infers the AXI interfaces from the port names but not which clock
+    # drives them. The block design wires clk and rstn by hand, so this is only
+    # so the interfaces report a clock domain.
+    foreach busif [dict get $openhw_busifs $ip] {
+        ipx::associate_bus_interfaces -busif $busif -clock clk [ipx::current_core]
+    }
+
+    cva5_ip_metadata [dict get $openhw_descs $ip] 100000000
+
+    ipx::create_xgui_files [ipx::current_core]
+    ipx::update_checksums [ipx::current_core]
+    ipx::check_integrity [ipx::current_core]
+    ipx::save_core [ipx::current_core]
+    ipx::move_temp_component_back -component [ipx::current_core]
+    close_project -delete
+    close_project
+    puts "==> $ip packaged in $out"
+}
