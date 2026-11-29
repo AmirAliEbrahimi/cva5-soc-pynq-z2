@@ -6,3 +6,23 @@ CVA5
     https://github.com/AmirAliEbrahimi/cva5, a fork of
     https://github.com/openhwfoundation/cva5
     Apache License 2.0. Full text in components/cva5/LICENSE.
+
+pulp-platform riscv-dbg
+    third_party/riscv-dbg (submodule), v0.10.1
+    https://github.com/pulp-platform/riscv-dbg
+    Solderpad Hardware License 0.51. Full text in third_party/riscv-dbg/LICENSE.
+
+pulp-platform common_cells
+    third_party/common_cells (submodule), v1.24.0
+    https://github.com/pulp-platform/common_cells
+    Solderpad Hardware License 0.51. Full text in third_party/common_cells/LICENSE.
+
+    rtl/debug/vendor/cdc_2phase_clearable.sv is a local copy of that project's
+    src/cdc_2phase_clearable.sv with the FFNR macro expanded inline, because
+    Vivado's IP packager flattens sources into one directory and the macro
+    header cannot resolve there. No functional change.
+
+pulp-platform bootrom
+    rtl/vendor/boot_rom.sv
+    Copyright 2020 ETH Zurich and University of Bologna, author Robert Balas.
+    Solderpad Hardware License 0.51.
