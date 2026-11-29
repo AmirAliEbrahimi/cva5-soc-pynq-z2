@@ -1,0 +1,8 @@
+This repository redistributes and builds upon third-party components. Each
+component keeps its own licence; this file records where each one comes from.
+
+CVA5
+    components/cva5 (submodule)
+    https://github.com/AmirAliEbrahimi/cva5, a fork of
+    https://github.com/openhwfoundation/cva5
+    Apache License 2.0. Full text in components/cva5/LICENSE.

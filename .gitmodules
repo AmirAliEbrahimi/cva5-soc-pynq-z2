@@ -1,0 +1,3 @@
+[submodule "components/cva5"]
+	path = components/cva5
+	url = https://github.com/AmirAliEbrahimi/cva5

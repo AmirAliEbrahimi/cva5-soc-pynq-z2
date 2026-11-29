@@ -1,0 +1,32 @@
+# Vivado
+*.xpr
+*.xsa
+*.bit
+*.ltx
+*.jou
+*.log
+*.str
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+usage_statistics_webtalk.*
+vivado*.backup.*
+
+# build outputs
+build/
+
+# software
+*.o
+*.elf
+*.bin
+*.map
+*.dis
+
+# simulation
+obj_dir/
+*.fst
+*.vcd
