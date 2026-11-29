@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  *
  * Main RAM test, run on the CPU. The only program here that addresses all
- * 128 KB: hello is 200 bytes at the bottom, and the memory is 32 block RAMs,
- * eight deep in the cascade and four wide, so a test that touches the first few
- * kilobytes proves one row of them. It also covers cva5_ram_port's byte-enable
- * and address muxes from the core's side.
+ * 128 KB: hello is a few hundred bytes at the bottom, and the memory is 32
+ * block RAMs, eight deep in the cascade and four wide, so a test that touches
+ * the first few kilobytes proves one row of them. It also covers
+ * cva5_ram_port's byte-enable and address muxes from the core's side.
  *
  * Three passes:
  *   1. address-in-address and its inverse, so every word is written, read back
@@ -23,17 +23,6 @@
  * top, which fpga_link.ld sets to the same address soc.h does. */
 #define TEST_BASE (RAM_BASE + 0x8000u)
 #define TEST_END  (STACK_TOP - STACK_RESERVE)
-
-static void puthex(unsigned v) {
-    char b[11];
-    b[0] = '0'; b[1] = 'x';
-    for (int i = 0; i < 8; i++) {
-        unsigned n = (v >> ((7 - i) * 4)) & 0xF;
-        b[2 + i] = n < 10 ? ('0' + n) : ('a' + n - 10);
-    }
-    b[10] = 0;
-    puts(b);
-}
 
 int main(void) {
     volatile unsigned *p;

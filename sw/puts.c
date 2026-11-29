@@ -5,6 +5,7 @@
  * hardware and not only in simulation.
  */
 #include "soc.h"
+#include "stdio.h"
 
 #define UART_TX   (*(volatile unsigned int *)(UART_BASE + UART_TX_OFF))
 #define UART_STAT (*(volatile unsigned int *)(UART_BASE + UART_STAT_OFF))
@@ -25,4 +26,17 @@ int puts(const char *s) {
     putstr(s);
     uart_putc('\n');
     return 0;
+}
+
+/* Here rather than inside one program because two of them want it, and with no
+ * libc the alternative is a third copy. */
+void puthex(unsigned v) {
+    char b[11];
+    b[0] = '0'; b[1] = 'x';
+    for (int i = 0; i < 8; i++) {
+        unsigned n = (v >> ((7 - i) * 4)) & 0xF;
+        b[2 + i] = n < 10 ? ('0' + n) : ('a' + n - 10);
+    }
+    b[10] = 0;
+    puts(b);
 }
