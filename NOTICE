@@ -42,3 +42,14 @@ pulp-platform axi
     submodule by tools/vendor-pulp-sv.py, which inlines the macro headers and
     drops the interface-port wrappers because Vivado's IP packager flattens
     sources into one directory. They are not committed.
+
+lowRISC UART
+    rtl/vendor/uart.sv
+    Copyright lowRISC contributors.
+    Apache License 2.0, stated in the file's header.
+
+    Vendored by hand from lowRISC/ibex-demo-system rtl/system/uart.sv at
+    d37beb753e19482eb054aefac73a27289bf72e47, with the RX and TX FIFOs changed
+    to common_cells' fifo_v3 and the status register reporting axi_uartlite's
+    bit assignment instead of lowRISC's. Not a submodule: one file, and the
+    changes are not mechanical.
