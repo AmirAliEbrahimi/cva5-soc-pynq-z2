@@ -105,13 +105,15 @@ To restart a program:
     maintenance flush register-cache
     continue
 
-The flush matters. `ndmreset` resets the core and the peripherals but not the
+The flush matters. `ndmreset` resets the core but not the peripherals, the
 debug module or main memory, so the core comes back through the boot ROM and
-re-runs what is already loaded. gdb caches registers and writes them back when
-it resumes, so without the flush it restores the pre-reset PC and the program
-carries on instead of restarting, which looks exactly like a reset that did
-nothing. The same cache is why gdb's `info registers` and OpenOCD's
-`monitor reg` can disagree right after any `monitor` command.
+re-runs what is already loaded. A program that uses the CLINT or the PLIC puts
+them into a known state itself rather than trusting the reset. gdb caches
+registers and writes them back when it resumes, so without the flush it
+restores the pre-reset PC and the program carries on instead of restarting,
+which looks exactly like a reset that did nothing. The same cache is why gdb's
+`info registers` and OpenOCD's `monitor reg` can disagree right after any
+`monitor` command.
 
 ## Licence
 

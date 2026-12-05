@@ -62,22 +62,6 @@ make_bd_pins_external -name uart_rx [get_bd_pins cva5_uart_0/rx]
 # clk_wiz connection. That is not something to leave implicit.
 create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 proc_sys_reset_0
 
-# A second reset block, for the peripherals, because one cannot produce both
-# resets this system needs.
-#
-# proc_sys_reset asserts all of its outputs when mb_debug_sys_rst is asserted,
-# so a single block fed from ndmreset would also reset cva5_top. That is the
-# one thing it must not do: cva5_top's rstn is what holds the Debug Module out
-# of reset, so the debugger would be resetting itself, and the reset would
-# clear the bit asserting it.
-#
-# So the split is: proc_sys_reset_0 takes the board reset alone and drives
-# cva5_top, whose wrapper already folds ndmreset into the CPU's own reset while
-# keeping it away from both the Debug Module and main memory. proc_sys_reset_1
-# takes the board reset and ndmreset, and drives the peripherals, which is the
-# rest of the platform the debug spec means by a non-debug-module reset.
-create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset:5.0 proc_sys_reset_1
-
 # ---- Clock ----------------------------------------------------------------
 create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wiz:6.0 clk_wiz_0
 # Active-low reset to match. This renames the port from 'reset' to 'resetn'.
@@ -106,24 +90,20 @@ apply_bd_automation -rule xilinx.com:bd_rule:board \
 create_bd_port -dir I -type rst reset_sw
 set_property CONFIG.POLARITY ACTIVE_LOW [get_bd_ports reset_sw]
 connect_bd_net [get_bd_ports reset_sw] [get_bd_pins proc_sys_reset_0/ext_reset_in]
-connect_bd_net [get_bd_ports reset_sw] [get_bd_pins proc_sys_reset_1/ext_reset_in]
 connect_bd_net [get_bd_ports reset_sw] [get_bd_pins clk_wiz_0/resetn]
 
 connect_bd_net [get_bd_pins clk_wiz_0/clk_out1] [get_bd_pins proc_sys_reset_0/slowest_sync_clk]
 connect_bd_net [get_bd_pins clk_wiz_0/locked]   [get_bd_pins proc_sys_reset_0/dcm_locked]
-connect_bd_net [get_bd_pins clk_wiz_0/clk_out1] [get_bd_pins proc_sys_reset_1/slowest_sync_clk]
-connect_bd_net [get_bd_pins clk_wiz_0/locked]   [get_bd_pins proc_sys_reset_1/dcm_locked]
 
 # ---- Clock and reset handles ----------------------------------------------
-# Two resets. sys_rstn is the board reset and belongs to the core, because
-# cva5_top's rstn is what holds the Debug Module out of reset. periph_rstn is
-# the board reset plus the debugger's ndmreset, and belongs to everything else.
-set sys_clk     [get_bd_pins clk_wiz_0/clk_out1]
-set sys_rstn    [get_bd_pins proc_sys_reset_0/peripheral_aresetn]
-set periph_rstn [get_bd_pins proc_sys_reset_1/peripheral_aresetn]
+# One reset, the board switch, for the core and every peripheral. cva5_top's
+# rstn is what holds the Debug Module out of reset, so nothing the debugger
+# drives may reach this net. See the ndmreset note below.
+set sys_clk  [get_bd_pins clk_wiz_0/clk_out1]
+set sys_rstn [get_bd_pins proc_sys_reset_0/peripheral_aresetn]
 
-connect_bd_net $sys_clk     [get_bd_pins cva5_uart_0/clk]
-connect_bd_net $periph_rstn [get_bd_pins cva5_uart_0/rstn]
+connect_bd_net $sys_clk  [get_bd_pins cva5_uart_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins cva5_uart_0/rstn]
 
 # ---- Processor ------------------------------------------------------------
 create_bd_cell -type ip -vlnv xilinx.com:user:cva5_top:1.0 cva5_top_0
@@ -136,11 +116,26 @@ set_property -dict [list CONFIG.WORDS {32768} CONFIG.LOCAL_MEM {ram.mif}] \
 connect_bd_net $sys_clk  [get_bd_pins cva5_top_0/clk]
 connect_bd_net $sys_rstn [get_bd_pins cva5_top_0/rstn]
 
-# The debugger's reset request, which is the whole reason proc_sys_reset_1
-# exists. Connected here rather than in the reset section because it comes off
-# cva5_top, which does not exist until now.
-connect_bd_net [get_bd_pins cva5_top_0/ndmreset] \
-               [get_bd_pins proc_sys_reset_1/mb_debug_sys_rst]
+# cva5_top/ndmreset is deliberately left unconnected, and the pin stays on the
+# IP for whoever wants it.
+#
+# Driving the peripherals from it takes a second proc_sys_reset. One block
+# cannot do it: proc_sys_reset asserts all of its outputs on mb_debug_sys_rst,
+# so it would reset cva5_top too, and cva5_top's rstn is what holds the Debug
+# Module out of reset, which means the debugger would be resetting itself and
+# clearing the bit that asked for it.
+#
+# A second block is what this design had, and the Debug Module stopped
+# answering DMI as soon as the PLIC joined that reset domain: dtmcs read
+# correctly, every DMI access came back busy, and the core itself ran fine.
+# Nothing in the timing, bus skew, CDC or packaging reports showed a cause.
+# Putting the PLIC back on sys_rstn is what fixed it, and the mechanism is
+# still unexplained. Upstream CVA5's own pynq_z2_sys.tcl has never had a
+# second block, and its PLIC sits on sys_rstn.
+#
+# cva5_wrapper folds ndmreset into the CPU's own reset regardless, keeping it
+# clear of the Debug Module and main memory, so 'monitor reset halt' still
+# restarts the program. What it no longer does is reset the peripherals.
 
 # ---- CLINT ----------------------------------------------------------------
 # A peripheral on the bus, not something inside the CPU IP. Two nets go back to
@@ -153,12 +148,12 @@ connect_bd_net [get_bd_pins cva5_top_0/ndmreset] \
 # this peripheral publishes it, at CLINT_BASE + 0xBFF8. The port stays on the
 # IP, unconnected, for a second hart or a wfi test that wants it.
 #
-# Reset by periph_rstn, so the debugger's ndmreset clears mtime, mtimecmp and
-# the pending bits along with everything else. A program reload therefore
-# starts from a known CLINT rather than inheriting the last one's deadline.
+# Reset by sys_rstn, the board switch alone, so mtime, mtimecmp and the pending
+# bits survive a restart under gdb. A program that uses the timer writes its own
+# deadline rather than trusting what the last run left behind.
 create_bd_cell -type ip -vlnv xilinx.com:user:cva5_clint_axi:1.0 cva5_clint_0
-connect_bd_net $sys_clk     [get_bd_pins cva5_clint_0/clk]
-connect_bd_net $periph_rstn [get_bd_pins cva5_clint_0/rstn]
+connect_bd_net $sys_clk  [get_bd_pins cva5_clint_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins cva5_clint_0/rstn]
 connect_bd_net [get_bd_pins cva5_clint_0/mtip] [get_bd_pins cva5_top_0/mtip]
 connect_bd_net [get_bd_pins cva5_clint_0/msip] [get_bd_pins cva5_top_0/msip]
 
@@ -181,13 +176,14 @@ connect_bd_net [get_bd_pins cva5_clint_0/msip] [get_bd_pins cva5_top_0/msip]
 # parameter rather than a port so that unused sources need nothing tied to
 # them, which on a block design would mean a Xilinx constant.
 #
-# Reset by periph_rstn, so the debugger's ndmreset clears the pending bits,
-# the enables and the priorities along with everything else.
+# Reset by sys_rstn, the board switch alone, so the pending bits, the enables
+# and the priorities survive a restart under gdb. A program puts the PLIC into
+# a known state before trusting it.
 if {$INCLUDE_PLIC} {
     create_bd_cell -type ip -vlnv xilinx.com:user:cva5_plic_axi:1.0 cva5_plic_0
     set_property -dict [list CONFIG.NUM_SOURCES {3}] [get_bd_cells cva5_plic_0]
-    connect_bd_net $sys_clk     [get_bd_pins cva5_plic_0/clk]
-    connect_bd_net $periph_rstn [get_bd_pins cva5_plic_0/rstn]
+    connect_bd_net $sys_clk  [get_bd_pins cva5_plic_0/clk]
+    connect_bd_net $sys_rstn [get_bd_pins cva5_plic_0/rstn]
 
     # The sources, gathered into one vector, because a block design attaches a
     # net to a whole pin and cannot drive two bits of irq_srcs separately.
@@ -235,10 +231,10 @@ set_property -dict [list CONFIG.CONST_WIDTH {1} CONFIG.CONST_VAL {0}] \
 connect_bd_net [get_bd_pins const_zero/dout] [get_bd_pins cva5_top_0/cpu_halt]
 
 # Left unconnected on purpose: cva5_top's two AXI slave ports into main memory,
-# s_axi_ext and s_axi_acc. Those carried a host processor and an accelerator's DMA in the
-# design this came from, and that design built with s_axi_acc unconnected
-# whenever the accelerator was absent, which is the normal case. Loading a
-# program is JTAG's job here.
+# s_axi_ext and s_axi_acc. Those carried a host processor and an accelerator's
+# DMA in the design this came from, and that design built with s_axi_acc
+# unconnected whenever the accelerator was absent, which is the normal case.
+# Loading a program is JTAG's job here.
 
 # ---- Peripheral interconnect ----------------------------------------------
 # One AXI4-Lite crossbar. Two slave ports, the CPU's peripheral bus and the
@@ -249,8 +245,8 @@ connect_bd_net [get_bd_pins const_zero/dout] [get_bd_pins cva5_top_0/cpu_halt]
 # The IP has six master ports, one per peripheral the address map reserves a
 # window for, and this build fills only the ones soc_config.tcl asks for.
 create_bd_cell -type ip -vlnv xilinx.com:user:cva5_axi_xbar:1.0 axi_xbar_0
-connect_bd_net $sys_clk     [get_bd_pins axi_xbar_0/clk]
-connect_bd_net $periph_rstn [get_bd_pins axi_xbar_0/rstn]
+connect_bd_net $sys_clk  [get_bd_pins axi_xbar_0/clk]
+connect_bd_net $sys_rstn [get_bd_pins axi_xbar_0/rstn]
 
 # Close the window of every peripheral this build leaves out.
 #
