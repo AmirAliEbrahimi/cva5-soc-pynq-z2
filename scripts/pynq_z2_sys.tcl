@@ -20,6 +20,12 @@
 #   https://github.com/Digilent/vivado-boards
 #==============================================================================
 
+# ---- What is in this build -------------------------------------------------
+# scripts/soc_config.tcl holds one switch per optional peripheral. It is a
+# committed file rather than a command-line option so the repository records
+# what the last bitstream contained.
+source scripts/soc_config.tcl
+
 # ---- Project --------------------------------------------------------------
 create_project -force -part xc7z020clg400-1 CVA5BD ./vivado/CVA5BD
 set_property board_part tul.com.tw:pynq-z2:part0:1.0 [current_project]
@@ -187,21 +193,42 @@ connect_bd_net [get_bd_pins const_zero/dout] [get_bd_pins cva5_top_0/cpu_halt]
 # on this bus bursts: main memory is answered inside cva5_top and the
 # peripherals are registers.
 #
-# The IP has six master ports and this system fills two. The other four are a
-# PLIC, an SPI, an I2C and an accelerator, and they are left alone on purpose:
-# rtl/axi/cva5_axi_xbar.sv is byte for byte the crossbar that built a working
-# bitstream, and the first bitstream from this repository is worth keeping
-# comparable to that one.
-#
-# The cost is that the decode still claims those four windows, so a stray
-# access to 0x0C000000, 0x20000000, 0x28000000 or 0x50000000 stalls the bus
-# instead of taking an access fault. Nothing in sw/soc.h names those addresses,
-# so only a bad pointer reaches them. Setting the four spare *_SIZE parameters
-# to 0 turns those windows into DECERR; trimming the ports is the real fix and
-# waits until there is a working bitstream to bisect against.
+# The IP has six master ports, one per peripheral the address map reserves a
+# window for, and this build fills only the ones soc_config.tcl asks for.
 create_bd_cell -type ip -vlnv xilinx.com:user:cva5_axi_xbar:1.0 axi_xbar_0
 connect_bd_net $sys_clk     [get_bd_pins axi_xbar_0/clk]
 connect_bd_net $periph_rstn [get_bd_pins axi_xbar_0/rstn]
+
+# Close the window of every peripheral this build leaves out.
+#
+# The crossbar decodes all six windows from its own parameters, and a master
+# port with nothing on the end of it never returns ready. Without this, an
+# access to an absent peripheral's address stalls the bus and the core hangs
+# with no indication of why. Setting a window's size to zero drops its rule,
+# so the Lite crossbar's own error slave answers instead and the core takes an
+# access fault, which a debugger can see.
+#
+# The value is read back rather than trusted. If the packager did not expose
+# the parameter the write would do nothing, the window would stay open, and
+# the only symptom would be a hang months from now.
+proc cva5_close_window {cell param} {
+    set_property CONFIG.$param 0 [get_bd_cells $cell]
+    set v [string trim [get_property CONFIG.$param [get_bd_cells $cell]]]
+    set ok 0
+    if {[regexp {([0-9a-fA-F]+)$} $v -> digits]} {
+        if {[scan $digits %x] == 0} { set ok 1 }
+    }
+    if {!$ok} {
+        error "could not close $cell's $param: it reads back as '$v'. An\
+ access to that peripheral's address would stall the bus."
+    }
+    puts "pynq_z2_sys: $param closed"
+}
+
+if {!$INCLUDE_PLIC}  { cva5_close_window axi_xbar_0 PLIC_SIZE }
+if {!$INCLUDE_SPI}   { cva5_close_window axi_xbar_0 SPI_SIZE }
+if {!$INCLUDE_I2C}   { cva5_close_window axi_xbar_0 I2C_SIZE }
+if {!$INCLUDE_ACCEL} { cva5_close_window axi_xbar_0 ACCEL_SIZE }
 
 connect_bd_intf_net [get_bd_intf_pins cva5_top_0/m_axi]     [get_bd_intf_pins axi_xbar_0/s_axi_cpu]
 connect_bd_intf_net [get_bd_intf_pins cva5_top_0/m_axi_dbg] [get_bd_intf_pins axi_xbar_0/s_axi_dbg]
