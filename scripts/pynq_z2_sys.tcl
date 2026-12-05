@@ -162,14 +162,63 @@ connect_bd_net $periph_rstn [get_bd_pins cva5_clint_0/rstn]
 connect_bd_net [get_bd_pins cva5_clint_0/mtip] [get_bd_pins cva5_top_0/mtip]
 connect_bd_net [get_bd_pins cva5_clint_0/msip] [get_bd_pins cva5_top_0/msip]
 
+# ---- PLIC -------------------------------------------------------------------
+# The platform interrupt controller, upstream CVA5's own vendored under a new
+# name. Device interrupts arrive here and leave as the core's one external
+# interrupt. The register map is the standard RISC-V one, so software written
+# against QEMU's virt machine or a SiFive part works unchanged.
+#
+# NUM_SOURCES is 3 whatever this build contains. Source numbers are what
+# software uses, so a build without the SPI must not renumber the accelerator
+# and force sw/soc.h to change with the configuration. A source nothing drives
+# is one that never fires, which costs a few LUTs and nothing else.
+#
+# EDGE_SENSITIVE stays 0 for every source, which is right even for the SPI's
+# end-of-transfer pulse. cva5_plic_gateway latches: ip <= (ip | raise) &
+# ~in_progress & ~claim, so one cycle high is enough and the pending bit stays
+# up until it is claimed. Its edge path is irq ^ irq_r, which triggers on both
+# edges, so a pulse would raise a second time as it fell. Sensitivity is a
+# parameter rather than a port so that unused sources need nothing tied to
+# them, which on a block design would mean a Xilinx constant.
+#
+# Reset by periph_rstn, so the debugger's ndmreset clears the pending bits,
+# the enables and the priorities along with everything else.
+if {$INCLUDE_PLIC} {
+    create_bd_cell -type ip -vlnv xilinx.com:user:cva5_plic_axi:1.0 cva5_plic_0
+    set_property -dict [list CONFIG.NUM_SOURCES {3}] [get_bd_cells cva5_plic_0]
+    connect_bd_net $sys_clk     [get_bd_pins cva5_plic_0/clk]
+    connect_bd_net $periph_rstn [get_bd_pins cva5_plic_0/rstn]
+
+    # The sources, gathered into one vector, because a block design attaches a
+    # net to a whole pin and cannot drive two bits of irq_srcs separately.
+    # HAS_SRC2 and HAS_SRC3 zero the bits of the devices this build leaves
+    # out; their pins are still parked on a real net, because an unconnected
+    # input is a synthesis warning and this tree does not carry those. The
+    # UART's interrupt is as good a net as any and says plainly that the pin
+    # goes nowhere.
+    create_bd_cell -type ip -vlnv xilinx.com:user:cva5_irq_concat:1.0 irq_concat_0
+    set_property -dict [list CONFIG.HAS_SRC2 $INCLUDE_SPI \
+                             CONFIG.HAS_SRC3 $INCLUDE_ACCEL] \
+        [get_bd_cells irq_concat_0]
+    connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src1]
+    connect_bd_net [get_bd_pins irq_concat_0/irq_srcs] \
+                   [get_bd_pins cva5_plic_0/irq_srcs]
+    if {!$INCLUDE_SPI}   { connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src2] }
+    if {!$INCLUDE_ACCEL} { connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src3] }
+}
+
 # ---- The core's other two inputs ------------------------------------------
-# external is MEIP. With no PLIC in this system there is nothing to aggregate,
-# so the UART's interrupt goes straight to it. That is a real wire rather than
-# a tie-off and it costs nothing, because cva5_uart holds its interrupt enable
-# clear at reset (UART_CTRL_IE in sw/soc.h), so the line cannot assert until
-# software asks for it. A PLIC later takes this pin and the UART becomes one of
-# its sources.
-connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins cva5_top_0/external]
+# external is MEIP, and what drives it depends on whether this build has a
+# PLIC. With one, every device interrupt is collected there and eip is the
+# single line into the core. Without one there is nothing to aggregate, so the
+# UART's interrupt goes straight in. Either way nothing asserts until software
+# asks for it: cva5_uart holds its interrupt enable clear at reset, which is
+# UART_CTRL_IE in sw/soc.h.
+if {$INCLUDE_PLIC} {
+    connect_bd_net [get_bd_pins cva5_plic_0/eip] [get_bd_pins cva5_top_0/external]
+} else {
+    connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins cva5_top_0/external]
+}
 
 # cpu_halt is active high and held low. It existed so a host processor could
 # hold the core while it wrote main memory; there is none here, and the debug
@@ -235,6 +284,10 @@ connect_bd_intf_net [get_bd_intf_pins cva5_top_0/m_axi_dbg] [get_bd_intf_pins ax
 
 connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_uart]  [get_bd_intf_pins cva5_uart_0/s_axi]
 connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_clint] [get_bd_intf_pins cva5_clint_0/s_axi]
+if {$INCLUDE_PLIC} {
+    connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_plic] \
+                        [get_bd_intf_pins cva5_plic_0/s_axi]
+}
 
 # ---- Address map ----------------------------------------------------------
 # Every link here is point to point, so nothing in the block design decodes an
@@ -272,6 +325,19 @@ set clint_seg [cva5_seg {axi_xbar_0/m_axi_clint/SEG_cva5_clint_0_reg0} \
 if {$clint_seg eq ""} { error "the crossbar's CLINT port has no address segment" }
 set_property offset 0x02000000 $clint_seg
 set_property range  64K        $clint_seg
+
+# 64M, matching cva5_plic_axi's 26-bit slave address port and the window
+# sw/soc.h reserves. The standard PLIC map needs up to 0x200004, so anything
+# from 4M up would do; 64M is what the device decodes and what CVA6 reserves,
+# and a segment cannot exceed the slave's own block in any case.
+if {$INCLUDE_PLIC} {
+    set plic_seg [cva5_seg {axi_xbar_0/m_axi_plic/SEG_cva5_plic_0_reg0} \
+                           {axi_xbar_0/m_axi_plic/SEG_cva5_plic_0_Reg} \
+                           {axi_xbar_0/m_axi_plic/SEG_cva5_plic_0_s_axi}]
+    if {$plic_seg eq ""} { error "the crossbar's PLIC port has no address segment" }
+    set_property offset 0x0C000000 $plic_seg
+    set_property range  64M        $plic_seg
+}
 
 # ---- Finalise -------------------------------------------------------------
 regenerate_bd_layout

@@ -41,7 +41,7 @@ if {[get_property PROGRESS [get_runs impl_1]] ne "100%"} {
 
 # ---- Reports --------------------------------------------------------------
 open_run impl_1
-report_timing_summary -file ./build/timing.rpt
+report_timing_summary -max_paths 10 -file ./build/timing.rpt
 report_utilization    -file ./build/utilization.rpt
 
 # Vivado asks for this by name whenever set_bus_skew is in the design:

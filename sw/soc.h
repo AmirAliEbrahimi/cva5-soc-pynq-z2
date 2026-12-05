@@ -36,6 +36,48 @@ static inline void dev_fence(void) {
 #define CLINT_MTIME_OFF    0xBFF8u
 #define CLINT_HZ    1000000u
 
+/* ---- PLIC, standard RISC-V layout -------------------------------------- */
+/* The same map QEMU's virt machine and SiFive parts use. One context, hart 0
+ * in M-mode, so the per-context strides never come up here.
+ *
+ * Three things must be true at once before eip reaches mip.MEIP: the source is
+ * pending, it is enabled, and its priority is STRICTLY above the threshold.
+ * Priority 0 therefore never interrupts, whatever the threshold is.
+ *
+ * A level-sensitive source that is still asserted goes straight back to
+ * pending when it is completed. Quiet the device first, then write complete,
+ * or the same source is handed back on the next claim. The UART's irq is
+ * !rx_fifo_empty, so quieting it means reading the byte. */
+#define PLIC_BASE   0x0C000000u
+#define PLIC_PRIORITY_OFF(src) (4u * (src))
+#define PLIC_PENDING_OFF   0x001000u
+#define PLIC_ENABLE_OFF    0x002000u
+#define PLIC_THRESHOLD_OFF 0x200000u
+#define PLIC_CLAIM_OFF     0x200004u
+
+#define PLIC_PRIORITY(src) (*(volatile unsigned int *)(PLIC_BASE + PLIC_PRIORITY_OFF(src)))
+#define PLIC_PENDING       (*(volatile unsigned int *)(PLIC_BASE + PLIC_PENDING_OFF))
+#define PLIC_ENABLE        (*(volatile unsigned int *)(PLIC_BASE + PLIC_ENABLE_OFF))
+#define PLIC_THRESHOLD     (*(volatile unsigned int *)(PLIC_BASE + PLIC_THRESHOLD_OFF))
+#define PLIC_CLAIM         (*(volatile unsigned int *)(PLIC_BASE + PLIC_CLAIM_OFF))
+
+/* Sources, numbered from 1. Source 0 does not exist and the hardware pins its
+ * priority and enable bit low, as the spec requires.
+ *
+ * These numbers are the bit order cva5_irq_concat is wired in, src1 to
+ * irq_srcs[0] which is source 1, so the two files have to agree. See the PLIC
+ * section of scripts/pynq_z2_sys.tcl.
+ *
+ * They do not change with scripts/soc_config.tcl. A build without the SPI
+ * still calls the accelerator source 3, because numbering that shifted with
+ * the configuration would mean a program built against one bitstream
+ * attributing an interrupt to the wrong device in another. A source whose
+ * device is absent simply never fires. */
+#define PLIC_SRC_UART      1u
+#define PLIC_SRC_SPI       2u
+#define PLIC_SRC_ACCEL     3u
+#define PLIC_NUM_SOURCES   3u
+
 /* ---- UART, register map of axi_uartlite -------------------------------- */
 #define UART_BASE   0x10000000u
 #define UART_RX_OFF   0x00u

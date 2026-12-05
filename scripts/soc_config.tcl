@@ -15,7 +15,7 @@
 # here and arrive at the core as one external interrupt. Without it the UART's
 # interrupt goes straight to that line and there is nothing to aggregate a
 # second source with.
-set INCLUDE_PLIC 0
+set INCLUDE_PLIC 1
 
 # The SPI controller, brought out to the Arduino header.
 set INCLUDE_SPI 0

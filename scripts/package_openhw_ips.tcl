@@ -15,7 +15,7 @@
 # Sourced twice in one interactive Vivado session, `dict set` would add to
 # whatever these already held, and an IP removed from this file would go on
 # being packaged from the stale copy in memory. Start from nothing.
-unset -nocomplain openhw_ips openhw_busifs openhw_descs
+unset -nocomplain openhw_ips openhw_busifs openhw_descs openhw_clockless
 
 set openhw_repo ./vivado/ip_repo_openhw
 
@@ -82,12 +82,44 @@ dict set openhw_ips cva5_clint_axi {
     rtl/axi/cva5_clint_axi.sv
 }
 
+# Upstream CVA5's own PLIC, vendored under a new name: the platform interrupt
+# controller, aggregating device interrupts into the core's single external
+# interrupt. The register map is the standard RISC-V one, so software written
+# against QEMU's virt machine or a SiFive part works unchanged.
+#
+# Compile order matters: the gateway and the comparison tree are instantiated
+# by cva5_plic, which cva5_plic_wrapper instantiates in turn.
+#
+# Verilator reports a latch on next_state in cva5_plic_wrapper's AXI state
+# machine. It is not one. The unique case covers all five enum values and the
+# enum is three bits wide, so three encodings have no arm; `unique` tells
+# synthesis the listed items are exhaustive and Vivado treats the rest as
+# don't-care. The files are vendored unchanged apart from the rename, so the
+# warning stays rather than a default arm that diverges from upstream. If a
+# synthesis log ever does report a latch here, that reasoning was wrong.
+dict set openhw_ips cva5_plic_axi {
+    rtl/vendor/cva5_plic_gateway.sv
+    rtl/vendor/cva5_plic_cmptree.sv
+    rtl/vendor/cva5_plic.sv
+    rtl/vendor/cva5_plic_wrapper.sv
+    rtl/axi/cva5_plic_axi.sv
+}
+
+# Scalar interrupt lines into the vector the PLIC takes, because a block design
+# cannot attach two nets to two bits of one pin. Ours rather than xlconcat,
+# which is a Xilinx IP. No clock, no bus, one assignment.
+dict set openhw_ips cva5_irq_concat {
+    rtl/axi/cva5_irq_concat.sv
+}
+
 # AXI interfaces Vivado infers from the port names, to be bound to the clock.
-# The crossbar's PLIC and SPI master ports are listed because the ports exist
-# on the IP even though this system has no device on them.
+# The crossbar's SPI master port is listed because the port exists on the IP
+# even though nothing is on it until INCLUDE_SPI is set.
 dict set openhw_busifs cva5_axi_xbar {s_axi_cpu s_axi_dbg m_axi_uart m_axi_clint m_axi_plic m_axi_spi}
 dict set openhw_busifs cva5_uart {s_axi}
 dict set openhw_busifs cva5_clint_axi {s_axi}
+dict set openhw_busifs cva5_plic_axi {s_axi}
+dict set openhw_busifs cva5_irq_concat {}
 
 # One sentence per IP for the Vivado catalog, which is also what answers
 # IP_Flow 19-11888. Say what the block is and where it came from; the file
@@ -95,6 +127,11 @@ dict set openhw_busifs cva5_clint_axi {s_axi}
 dict set openhw_descs cva5_axi_xbar {AXI4-Lite crossbar (pulp-platform axi_lite_xbar) with the address decode built in from sw/soc.h, in place of the Xilinx AXI Interconnect}
 dict set openhw_descs cva5_uart {UART (lowRISC) behind an AXI4-Lite adapter, keeping axi_uartlite's register map}
 dict set openhw_descs cva5_clint_axi {RISC-V core-local interruptor: mtime, mtimecmp and msip, driving the hart's timer and software interrupts directly}
+dict set openhw_descs cva5_plic_axi {RISC-V platform-level interrupt controller, aggregating device interrupts into the hart's single external interrupt}
+dict set openhw_descs cva5_irq_concat {Device interrupt lines into one vector for cva5_plic_axi, in place of xlconcat; HAS_SRC3 holds the third low when there is no accelerator}
+
+# IPs with no clk port, so nothing for cva5_ip_metadata to put a FREQ_HZ on.
+set openhw_clockless {cva5_irq_concat}
 
 foreach ip [dict keys $openhw_ips] {
     set files [dict get $openhw_ips $ip]
@@ -126,7 +163,11 @@ foreach ip [dict keys $openhw_ips] {
         ipx::associate_bus_interfaces -busif $busif -clock clk [ipx::current_core]
     }
 
-    cva5_ip_metadata [dict get $openhw_descs $ip] 100000000
+    set clk_hz 100000000
+    if {[lsearch -exact $openhw_clockless $ip] >= 0} {
+        set clk_hz 0
+    }
+    cva5_ip_metadata [dict get $openhw_descs $ip] $clk_hz
 
     ipx::create_xgui_files [ipx::current_core]
     ipx::update_checksums [ipx::current_core]

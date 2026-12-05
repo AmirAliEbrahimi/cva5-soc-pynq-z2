@@ -54,6 +54,18 @@ lowRISC UART
     bit assignment instead of lowRISC's. Not a submodule: one file, and the
     changes are not mechanical.
 
+CVA5 PLIC
+    rtl/vendor/cva5_plic.sv, rtl/vendor/cva5_plic_cmptree.sv,
+    rtl/vendor/cva5_plic_gateway.sv, rtl/vendor/cva5_plic_wrapper.sv
+    Copyright © 2024 Chris Keilbart, Mohammad Shahidzadeh.
+    Apache License 2.0. The files carried no SPDX identifier, so one matching
+    their stated licence was added; nothing else in them changed.
+
+    Vendored by hand from the core's apu/plic/, with the modules renamed to
+    clear Vivado's flat namespace. The rename is the only change: a vendored
+    copy keeping the name `plic` would collide with the core's own, which
+    tools/compile_order lists for simulation.
+
 CVA5 CLINT
     rtl/vendor/cva5_clint.sv, rtl/vendor/cva5_clint_wrapper.sv
     Copyright © 2024 Chris Keilbart, Mohammad Shahidzadeh.
