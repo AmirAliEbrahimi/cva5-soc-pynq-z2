@@ -83,10 +83,17 @@ static inline void dev_fence(void) {
 #define UART_RX_OFF   0x00u
 #define UART_TX_OFF   0x04u
 #define UART_STAT_OFF 0x08u
-#define UART_CTRL_OFF 0x0Cu
 #define UART_RX_VALID (1u << 0)
 #define UART_TX_FULL  (1u << 3)
-#define UART_CTRL_IE  (1u << 4)
+/* Three registers, not axi_uartlite's four. cva5_uart keeps that map's
+ * addresses and status bit positions, but lowRISC's core behind it implements
+ * only receive, transmit and status: there is nothing at 0x0C and a write
+ * there is dropped.
+ *
+ * So there is no interrupt enable in the device. irq is !rx_fifo_empty and is
+ * asserted whenever an unread byte is waiting, whatever software has done.
+ * Masking belongs to the core, through mie.MEIE, and with a PLIC to its
+ * enable bit and threshold as well. */
 
 /* ---- Main memory, tdp_ram inside cva5_top ------------------------------ */
 #define RAM_BASE    0x80000000u

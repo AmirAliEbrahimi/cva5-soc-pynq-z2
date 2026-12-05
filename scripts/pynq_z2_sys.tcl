@@ -211,9 +211,13 @@ if {$INCLUDE_PLIC} {
 # external is MEIP, and what drives it depends on whether this build has a
 # PLIC. With one, every device interrupt is collected there and eip is the
 # single line into the core. Without one there is nothing to aggregate, so the
-# UART's interrupt goes straight in. Either way nothing asserts until software
-# asks for it: cva5_uart holds its interrupt enable clear at reset, which is
-# UART_CTRL_IE in sw/soc.h.
+# UART's interrupt goes straight in.
+#
+# The UART's irq has no enable behind it: lowRISC's core drives it from
+# !rx_fifo_empty, so it is asserted whenever an unread byte is waiting. With a
+# console attached that means it is often high. Nothing reaches the core until
+# software sets mie.MEIE, and the PLIC's enable and threshold gate it too, but
+# the line itself is not quiet by default.
 if {$INCLUDE_PLIC} {
     connect_bd_net [get_bd_pins cva5_plic_0/eip] [get_bd_pins cva5_top_0/external]
 } else {
