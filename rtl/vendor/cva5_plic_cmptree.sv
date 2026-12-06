@@ -24,9 +24,9 @@
  */
 
 //----------------------------------------------------------------------------
-// Vendored by hand from apu/plic/plic_cmptree.sv. The only change is the module name; see
-// the note at the top of cva5_plic.sv for why, and
-// test_benches/axi/run_plic.sh for the check that keeps this copy honest.
+// Vendored by hand from components/cva5/apu/plic/plic_cmptree.sv. The only
+// change is the module name; the note at the top of cva5_plic.sv says why,
+// and how to check this copy against the original.
 //----------------------------------------------------------------------------
 
 module cva5_plic_cmptree

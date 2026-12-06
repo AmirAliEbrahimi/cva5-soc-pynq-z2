@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  *
  * The CSR and interrupt behaviour this system is supposed to have, checked on
- * the CPU. Five things, each printing PASS or FAIL:
+ * the CPU. Eight things, each printing PASS or FAIL:
  *
  *   1. cycle reads. The core is built with INCLUDE_ZICNTR set, so it must.
  *   2. time traps as an illegal instruction, mcause 2.
@@ -110,10 +110,15 @@ int main(void) {
     }
 
     /* 4. mtime against cycle. Reading mtime is a bus access, so the loop runs
-     * slower than the window it is timing; the ratio is what matters. */
+     * slower than the window it is timing; the ratio is what matters.
+     *
+     * Bounded by GUARD like wait_trap is, so an mtime that never advances fails
+     * this check instead of hanging the board. Without the bound the dm test
+     * below could never be false. */
     unsigned m0 = MTIMEL;
     c0 = CSR_R("cycle");
-    while ((unsigned)(MTIMEL - m0) < 2000u) ;
+    unsigned guard = 0;
+    while ((unsigned)(MTIMEL - m0) < 2000u && ++guard < GUARD) ;
     c1 = CSR_R("cycle");
     unsigned dm = MTIMEL - m0;
     unsigned dc = c1 - c0;

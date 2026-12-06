@@ -28,7 +28,17 @@ HDRS      := soc.h stdio.h
 # split between executable and writable; the warning is aimed at hosted systems
 # where W^X means something. Separate PHDRS would only make the linker script
 # say something the hardware does not do.
+#
+# -msmall-data-limit=0: nothing here sets gp. The small-data sections exist in
+# fpga_link.ld and GCC would put anything under eight bytes in them, but a
+# gp-relative access needs gp loaded and crt0.S does not load it. That has been
+# safe only by accident: the linker relaxes an absolute access to a gp-relative
+# one solely when __global_pointer$ is defined, and nothing defines it. Turning
+# small data off removes the dependency rather than relying on a symbol's
+# absence. Defining __global_pointer$ and loading it in crt0.S is the other
+# answer, and costs an instruction at every startup for no gain at this size.
 CFLAGS    := -march=$(ARCH) -mabi=$(ABI) -Os -g -ffreestanding -nostdlib -I. \
+             -msmall-data-limit=0 \
              -Wl,--build-id=none -Wl,--no-warn-rwx-segments
 COMMON    := crt0.S trap.S puts.c
 

@@ -42,3 +42,6 @@ rtl/vendor/axi_lite_to_axi.sv
 rtl/vendor/axi_lite_demux.sv
 rtl/vendor/axi_lite_mux.sv
 rtl/vendor/axi_lite_xbar.sv
+
+# editors
+.vscode/

@@ -23,7 +23,10 @@
     .globl csrs_trap_entry
     .balign 4                   /* mtvec direct mode needs the low two bits clear */
 csrs_trap_entry:
-    addi sp, sp, -12
+    /* 16 rather than the 12 these three registers need: the ABI wants the stack
+     * 16-byte aligned, and nothing is gained by being the one frame that is
+     * not. */
+    addi sp, sp, -16
     sw   t0, 0(sp)
     sw   t1, 4(sp)
     sw   t2, 8(sp)
@@ -48,6 +51,6 @@ csrs_trap_entry:
 2:  lw   t0, 0(sp)
     lw   t1, 4(sp)
     lw   t2, 8(sp)
-    addi sp, sp, 12
+    addi sp, sp, 16
     mret
     .option pop

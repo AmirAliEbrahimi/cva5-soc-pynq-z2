@@ -15,8 +15,8 @@
  * Keep sw/soc.h's PLIC_SRC_* in step with the order here. Two sources
  * swapped is invisible in synthesis, costs nothing in area or timing, and
  * shows up on hardware as a device whose interrupt is attributed to another
- * one -- test_benches/axi/tb_irq_concat.sv drives this block into a real PLIC
- * and claims each source by number for that reason.
+ * one. Check 8 of sw/csrs.c claims a source by number and compares it, which
+ * is the only thing in this repository that would catch it.
  *
  * Three inputs: the UART's receive interrupt, the SPI's end-of-transfer, and
  * the accelerator's result-ready. The last two are optional, because the SPI

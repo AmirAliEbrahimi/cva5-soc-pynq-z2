@@ -133,6 +133,12 @@ connect_bd_net $sys_rstn [get_bd_pins cva5_top_0/rstn]
 # still unexplained. Upstream CVA5's own pynq_z2_sys.tcl has never had a
 # second block, and its PLIC sits on sys_rstn.
 #
+# rtl/axi/cva5_plic_axi.sv's reset comment stated this rule before the block
+# ever reached the board, and gives a mechanism: a debugger asserts ndmreset
+# and then talks to the system bus, so an access to a peripheral held in reset
+# never completes. That is a bus hang rather than the DMI one seen here, so it
+# is a partial explanation at best, but the rule held.
+#
 # cva5_wrapper folds ndmreset into the CPU's own reset regardless, keeping it
 # clear of the Debug Module and main memory, so 'monitor reset halt' still
 # restarts the program. What it no longer does is reset the peripherals.

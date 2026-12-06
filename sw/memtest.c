@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
  *
- * Main RAM test, run on the CPU. The only program here that addresses all
- * 128 KB: hello is a few hundred bytes at the bottom, and the memory is 32
- * block RAMs, eight deep in the cascade and four wide, so a test that touches
- * the first few kilobytes proves one row of them. It also covers
- * cva5_ram_port's byte-enable and address muxes from the core's side.
+ * Main RAM test, run on the CPU. The only program here that reaches past the
+ * bottom of memory: it covers 0x8000_8000 up to STACK_TOP - STACK_RESERVE,
+ * which is 92 of the 128 KB, leaving the program itself and the stack alone.
+ * hello is a few hundred bytes at the bottom, and the memory is 32 block RAMs,
+ * eight deep in the cascade and four wide, so a test that touches only the
+ * first few kilobytes proves one row of them. It also covers cva5_ram_port's
+ * byte-enable and address muxes from the core's side.
  *
  * Three passes:
  *   1. address-in-address and its inverse, so every word is written, read back

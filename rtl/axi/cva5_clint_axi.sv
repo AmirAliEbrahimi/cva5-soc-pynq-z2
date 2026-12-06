@@ -121,4 +121,11 @@ module cva5_clint_axi #(
     assign s_axi_bresp = 2'b00;
     assign s_axi_rresp = 2'b00;
 
+    //The strobes have nowhere to go: cva5_clint_wrapper writes whole words,
+    //and mtime and mtimecmp are two 32-bit halves written one at a time. The
+    //protection bits have nowhere to go either. Sunk rather than left dangling,
+    //so the synthesis log stays clean, the same way cva5_plic_axi does it.
+    logic _unused;
+    assign _unused = &{1'b0, s_axi_wstrb, s_axi_awprot, s_axi_arprot};
+
 endmodule

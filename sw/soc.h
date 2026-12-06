@@ -2,6 +2,21 @@
  *
  * The SoC's memory map as the hardware decodes it. This is the single source:
  * the crossbar's parameters and the OpenOCD configs must agree with it.
+ *
+ * Every window the crossbar decodes, from rtl/axi/cva5_axi_xbar.sv's defaults,
+ * whether or not scripts/soc_config.tcl builds the device behind it:
+ *
+ *   0x0200_0000   64 KB   CLINT
+ *   0x0C00_0000   64 MB   PLIC
+ *   0x1000_0000   64 KB   UART
+ *   0x2000_0000    8 MB   SPI
+ *   0x2800_0000    4 KB   I2C
+ *   0x5000_0000    4 KB   accelerator
+ *
+ * Only the ones this file goes on to define have register maps here. The rest
+ * have no device yet, and soc_config.tcl closes their windows so an access
+ * takes a bus error rather than stalling, so there is nothing for software to
+ * address and a base address alone would invite it to try.
  */
 #ifndef CVA5_SOC_H
 #define CVA5_SOC_H

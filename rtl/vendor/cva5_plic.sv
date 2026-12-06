@@ -41,8 +41,10 @@
 // 0x1000*context, claim/complete four bytes above it), so software written
 // against QEMU's virt or a SiFive part works unchanged.
 //
-// test_benches/axi/run_plic.sh regenerates these copies from apu/plic and
-// fails if they differ by anything but the names, so they cannot drift.
+// Nothing in this repository regenerates or checks these copies, so the check
+// when the submodule moves is a diff against the originals in
+// components/cva5/apu/plic/, which should differ only in the module names and
+// in these headers.
 //----------------------------------------------------------------------------
 
 module cva5_plic

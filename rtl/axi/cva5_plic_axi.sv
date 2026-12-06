@@ -52,7 +52,8 @@ module cva5_plic_axi #(
     //is exactly what it answers to: 64 MB, which is also the window
     //sw/soc.h reserves at 0x0C00_0000 and what the standard map
     //needs, since threshold and claim live at +0x200000. Master ports obey the
-    //opposite rule and stay 32 bits wide; see README.pynq_z2.md.
+    //opposite rule and stay 32 bits wide, because a 32-bit master port offers
+    //the whole space and a narrower one would have to be placed at zero.
     parameter int unsigned ADDR_WIDTH = 26
 ) (
     input logic clk,
@@ -88,7 +89,6 @@ module cva5_plic_axi #(
     //declared [NUM_SOURCES:1]. Unused bits are tied low.
     input  logic [NUM_SOURCES-1:0] irq_srcs,
 
-
     //To the core: the external interrupt, mip.MEIP.
     output logic        eip
 );
@@ -97,6 +97,12 @@ module cva5_plic_axi #(
     //must not be reset by ndmreset: cpu_hold asserts it and THEN talks to the
     //system bus, so an access to a peripheral held in reset never completes.
     //That is why ndmreset does not leave cva5_top to get here.
+    //
+    //This was tried the other way round. Putting the peripherals on a second
+    //proc_sys_reset fed from ndmreset left the Debug Module unable to answer
+    //DMI at all once this block joined that domain, with no cause visible in
+    //any report. The ndmreset note in scripts/pynq_z2_sys.tcl has what was
+    //ruled out; the rule above is the one to keep.
     logic rst;
     always_ff @(posedge clk or negedge rstn) begin
         if (~rstn)

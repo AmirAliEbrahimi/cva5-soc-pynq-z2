@@ -193,4 +193,10 @@ module cva5_uart #(
         .uart_tx_o (tx)
     );
 
+    //The protection bits have nowhere to go: this device has one privilege
+    //level and no secure mode. Sunk rather than left dangling, so the synthesis
+    //log stays clean, the same way cva5_plic_axi does it.
+    logic _unused;
+    assign _unused = &{1'b0, s_axi_awprot, s_axi_arprot};
+
 endmodule

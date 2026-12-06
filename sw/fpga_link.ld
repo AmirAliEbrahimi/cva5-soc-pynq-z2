@@ -29,7 +29,11 @@ SECTIONS {
 
   .text : { *(.text.init) *(.text*) *(.rodata*) *(.srodata*) . = ALIGN(4); } > RAM
   .data : { *(.data*) *(.sdata*) . = ALIGN(4); } > RAM
-  .bss (NOLOAD) : { __bss_start = .; *(.bss*) *(.sbss*) *(COMMON); __bss_end = .; } > RAM
+  /* __bss_end is aligned up because crt0.S clears this region a word at a
+     time: an unaligned end would have it store past the last byte. */
+  .bss (NOLOAD) : {
+    __bss_start = .; *(.bss*) *(.sbss*) *(COMMON); . = ALIGN(4); __bss_end = .;
+  } > RAM
   . = ALIGN(16);
   _stack_top = ORIGIN(RAM) + LENGTH(RAM);
 }

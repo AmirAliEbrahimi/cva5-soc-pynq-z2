@@ -84,7 +84,7 @@ stage() {
         -source "$@"
 }
 
-# Three separate Vivado sessions, because each of these scripts creates and
+# Four separate Vivado sessions, because each of these scripts creates and
 # closes a project of its own and chaining them in one session leaves the
 # wrong project current. Four startups cost about a minute against a twenty
 # minute build.
