@@ -112,6 +112,31 @@ dict set openhw_ips cva5_irq_concat {
     rtl/axi/cva5_irq_concat.sv
 }
 
+# pulp-platform's SPI master, replacing Xilinx's axi_quad_spi. Listed from the
+# submodule rather than vendored, because no name here collides with it; the
+# note at the top of rtl/axi/cva5_spi_axi.sv has the rest.
+#
+# Compile order is upstream's src_files.yml order, leaves before the top, which
+# is the convention the entries above follow.
+#
+# axi_spi_master.sv, spi_master_axi_if.sv and spi_master_fifo.sv each define a
+# `log2 macro, and the three definitions are byte-identical. Macros are
+# compilation-unit scoped like packages, so a tool may report a redefinition;
+# Verilator does not, and whether Vivado does has not been checked. If it does,
+# the warning is benign, because nothing depends on which of three identical
+# definitions wins. The files are listed unchanged either way, so the submodule
+# can move without a merge.
+dict set openhw_ips cva5_spi_axi {
+    third_party/axi_spi_master/spi_master_clkgen.sv
+    third_party/axi_spi_master/spi_master_rx.sv
+    third_party/axi_spi_master/spi_master_tx.sv
+    third_party/axi_spi_master/spi_master_fifo.sv
+    third_party/axi_spi_master/spi_master_controller.sv
+    third_party/axi_spi_master/spi_master_axi_if.sv
+    third_party/axi_spi_master/axi_spi_master.sv
+    rtl/axi/cva5_spi_axi.sv
+}
+
 # AXI interfaces Vivado infers from the port names, to be bound to the clock.
 # The crossbar's SPI master port is listed because the port exists on the IP
 # even though nothing is on it until INCLUDE_SPI is set.
@@ -120,6 +145,7 @@ dict set openhw_busifs cva5_uart {s_axi}
 dict set openhw_busifs cva5_clint_axi {s_axi}
 dict set openhw_busifs cva5_plic_axi {s_axi}
 dict set openhw_busifs cva5_irq_concat {}
+dict set openhw_busifs cva5_spi_axi {s_axi}
 
 # One sentence per IP for the Vivado catalog, which is also what answers
 # IP_Flow 19-11888. Say what the block is and where it came from; the file
@@ -129,6 +155,7 @@ dict set openhw_descs cva5_uart {UART (lowRISC) behind an AXI4-Lite adapter, kee
 dict set openhw_descs cva5_clint_axi {RISC-V core-local interruptor: mtime, mtimecmp and msip, driving the hart's timer and software interrupts directly}
 dict set openhw_descs cva5_plic_axi {RISC-V platform-level interrupt controller, aggregating device interrupts into the hart's single external interrupt}
 dict set openhw_descs cva5_irq_concat {Device interrupt lines into one vector for cva5_plic_axi, in place of xlconcat; HAS_SRC3 holds the third low when there is no accelerator}
+dict set openhw_descs cva5_spi_axi {SPI master (pulp-platform axi_spi_master) in place of axi_quad_spi: four chip selects, a programmable clock divider and 32-bit TX and RX FIFOs}
 
 # IPs with no clk port, so nothing for cva5_ip_metadata to put a FREQ_HZ on.
 set openhw_clockless {cva5_irq_concat}

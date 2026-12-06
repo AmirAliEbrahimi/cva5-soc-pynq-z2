@@ -10,3 +10,6 @@
 [submodule "third_party/axi"]
 	path = third_party/axi
 	url = https://github.com/pulp-platform/axi
+[submodule "third_party/axi_spi_master"]
+	path = third_party/axi_spi_master
+	url = https://github.com/pulp-platform/axi_spi_master

@@ -18,7 +18,7 @@
 set INCLUDE_PLIC 1
 
 # The SPI controller, brought out to the Arduino header.
-set INCLUDE_SPI 0
+set INCLUDE_SPI 1
 
 # The I2C controller, brought out to the Arduino header.
 set INCLUDE_I2C 0

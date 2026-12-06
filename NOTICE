@@ -43,6 +43,17 @@ pulp-platform axi
     drops the interface-port wrappers because Vivado's IP packager flattens
     sources into one directory. They are not committed.
 
+pulp-platform axi_spi_master
+    third_party/axi_spi_master (submodule), v0.1.1
+    https://github.com/pulp-platform/axi_spi_master
+    Solderpad Hardware License 0.51. Full text in
+    third_party/axi_spi_master/LICENSE.
+
+    Used unmodified, compiled straight from the submodule rather than
+    vendored. rtl/axi/cva5_spi_axi.sv is this repository's wrapper around it
+    and ties its AXI4 slave port down to the single-beat subset this SoC's
+    AXI4-Lite bus issues.
+
 lowRISC UART
     rtl/vendor/uart.sv
     Copyright lowRISC contributors.

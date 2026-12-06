@@ -110,6 +110,52 @@ static inline void dev_fence(void) {
  * Masking belongs to the core, through mie.MEIE, and with a PLIC to its
  * enable bit and threshold as well. */
 
+/* ---- SPI, pulp-platform's axi_spi_master ------------------------------- */
+#define SPI_BASE    0x20000000u
+/* Byte offsets into the window. Word addressing with five bits of word
+ * address, so the device decodes 128 bytes: the registers are words 0 to 5, a
+ * write with word-address bit 3 set lands in the TX FIFO, and a read with bit
+ * 4 set comes from the RX FIFO. The crossbar decodes the full 8 MB to this
+ * port and the device aliases within it. */
+#define SPI_STATUS_OFF   0x00u
+#define SPI_CLKDIV_OFF   0x04u
+#define SPI_CMD_OFF      0x08u
+#define SPI_ADDR_OFF     0x0Cu
+#define SPI_LEN_OFF      0x10u
+#define SPI_DUMMY_OFF    0x14u
+#define SPI_TX_FIFO_OFF  0x20u
+#define SPI_RX_FIFO_OFF  0x40u
+
+#define SPI_STATUS   (*(volatile unsigned int *)(SPI_BASE + SPI_STATUS_OFF))
+#define SPI_CLKDIV   (*(volatile unsigned int *)(SPI_BASE + SPI_CLKDIV_OFF))
+#define SPI_CMD      (*(volatile unsigned int *)(SPI_BASE + SPI_CMD_OFF))
+#define SPI_ADDR     (*(volatile unsigned int *)(SPI_BASE + SPI_ADDR_OFF))
+#define SPI_LENREG   (*(volatile unsigned int *)(SPI_BASE + SPI_LEN_OFF))
+#define SPI_DUMMY    (*(volatile unsigned int *)(SPI_BASE + SPI_DUMMY_OFF))
+#define SPI_TX_FIFO  (*(volatile unsigned int *)(SPI_BASE + SPI_TX_FIFO_OFF))
+#define SPI_RX_FIFO  (*(volatile unsigned int *)(SPI_BASE + SPI_RX_FIFO_OFF))
+
+/* STATUS, written: these start a transfer or reset the controller, and the
+ * chip select is one-hot in bits 11:8. */
+#define SPI_START_RD  (1u << 0)
+#define SPI_START_WR  (1u << 1)
+#define SPI_START_QRD (1u << 2)
+#define SPI_START_QWR (1u << 3)
+#define SPI_SWRST     (1u << 4)
+#define SPI_CS(n)     (1u << (8u + (n)))
+
+/* STATUS, read: bit 0 is set in the IDLE state, so it is an idle flag rather
+ * than a busy one, and the FIFO levels sit above the state bits. */
+#define SPI_IDLE          (1u << 0)
+#define SPI_TX_LEVEL(s)   (((s) >> 24) & 0x1Fu)
+#define SPI_RX_LEVEL(s)   (((s) >> 16) & 0x1Fu)
+
+/* SPILEN: command, address and data lengths, all in bits. Command and address
+ * bits are taken from the top of SPICMD/SPIADR, MSB first. */
+#define SPI_LEN(cmd_bits, addr_bits, data_bits) \
+    (((cmd_bits) & 0xFFu) | (((addr_bits) & 0xFFu) << 8) | \
+     (((data_bits) & 0xFFFFu) << 16))
+
 /* ---- Main memory, tdp_ram inside cva5_top ------------------------------ */
 #define RAM_BASE    0x80000000u
 #define RAM_WORDS   32768u

@@ -163,6 +163,29 @@ connect_bd_net $sys_rstn [get_bd_pins cva5_clint_0/rstn]
 connect_bd_net [get_bd_pins cva5_clint_0/mtip] [get_bd_pins cva5_top_0/mtip]
 connect_bd_net [get_bd_pins cva5_clint_0/msip] [get_bd_pins cva5_top_0/msip]
 
+# ---- SPI --------------------------------------------------------------------
+# pulp-platform's axi_spi_master, in place of axi_quad_spi. Four chip selects
+# out to the Arduino shield header; constraints/pynq_z2_spi.xdc has the pins
+# and the loopback jumper the software test uses.
+#
+# Ahead of the PLIC because its irq, end of transfer or a FIFO watermark ORed
+# into one line, is source 2 on the concat below, and a block design cannot
+# reference a cell that does not exist yet.
+#
+# Reset by sys_rstn like every other peripheral here. The rule and what
+# breaking it cost are in rtl/axi/cva5_plic_axi.sv's reset comment and in the
+# ndmreset note above.
+if {$INCLUDE_SPI} {
+    create_bd_cell -type ip -vlnv xilinx.com:user:cva5_spi_axi:1.0 cva5_spi_0
+    connect_bd_net $sys_clk  [get_bd_pins cva5_spi_0/clk]
+    connect_bd_net $sys_rstn [get_bd_pins cva5_spi_0/rstn]
+
+    make_bd_pins_external -name spi_sck  [get_bd_pins cva5_spi_0/spi_sck]
+    make_bd_pins_external -name spi_mosi [get_bd_pins cva5_spi_0/spi_mosi]
+    make_bd_pins_external -name spi_miso [get_bd_pins cva5_spi_0/spi_miso]
+    make_bd_pins_external -name spi_csn  [get_bd_pins cva5_spi_0/spi_csn]
+}
+
 # ---- PLIC -------------------------------------------------------------------
 # The platform interrupt controller, upstream CVA5's own vendored under a new
 # name. Device interrupts arrive here and leave as the core's one external
@@ -205,7 +228,11 @@ if {$INCLUDE_PLIC} {
     connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src1]
     connect_bd_net [get_bd_pins irq_concat_0/irq_srcs] \
                    [get_bd_pins cva5_plic_0/irq_srcs]
-    if {!$INCLUDE_SPI}   { connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src2] }
+    if {$INCLUDE_SPI} {
+        connect_bd_net [get_bd_pins cva5_spi_0/irq] [get_bd_pins irq_concat_0/src2]
+    } else {
+        connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src2]
+    }
     if {!$INCLUDE_ACCEL} { connect_bd_net [get_bd_pins cva5_uart_0/irq] [get_bd_pins irq_concat_0/src3] }
 }
 
@@ -294,6 +321,10 @@ if {$INCLUDE_PLIC} {
     connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_plic] \
                         [get_bd_intf_pins cva5_plic_0/s_axi]
 }
+if {$INCLUDE_SPI} {
+    connect_bd_intf_net [get_bd_intf_pins axi_xbar_0/m_axi_spi] \
+                        [get_bd_intf_pins cva5_spi_0/s_axi]
+}
 
 # ---- Address map ----------------------------------------------------------
 # Every link here is point to point, so nothing in the block design decodes an
@@ -345,6 +376,18 @@ if {$INCLUDE_PLIC} {
     set_property range  64M        $plic_seg
 }
 
+# 4K, the floor a Vivado address segment can be given and what cva5_spi_axi's
+# 12-bit slave port offers. The device decodes 128 bytes and aliases within the
+# window; the crossbar decodes the full 8 MB sw/soc.h reserves to this port.
+if {$INCLUDE_SPI} {
+    set spi_seg [cva5_seg {axi_xbar_0/m_axi_spi/SEG_cva5_spi_0_reg0} \
+                          {axi_xbar_0/m_axi_spi/SEG_cva5_spi_0_Reg} \
+                          {axi_xbar_0/m_axi_spi/SEG_cva5_spi_0_s_axi}]
+    if {$spi_seg eq ""} { error "the crossbar's SPI port has no address segment" }
+    set_property offset 0x20000000 $spi_seg
+    set_property range  4K         $spi_seg
+}
+
 # ---- Finalise -------------------------------------------------------------
 regenerate_bd_layout
 validate_bd_design
@@ -355,6 +398,12 @@ update_compile_order -fileset sources_1
 
 # ---- Constraints ----------------------------------------------------------
 add_files -fileset constrs_1 -norecurse ./constraints/pynq_z2_cva5.xdc
+
+# The SPI's pins, only when this build has them: get_ports on a port that does
+# not exist fails the run, so these cannot sit in the always-added file.
+if {$INCLUDE_SPI} {
+    add_files -fileset constrs_1 -norecurse ./constraints/pynq_z2_spi.xdc
+}
 
 # The JTAG clock, its clock-domain crossing and the waiver for the methodology
 # check they provoke are implementation only. They all name cells inside
