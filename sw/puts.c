@@ -10,9 +10,21 @@
 #define UART_TX   (*(volatile unsigned int *)(UART_BASE + UART_TX_OFF))
 #define UART_STAT (*(volatile unsigned int *)(UART_BASE + UART_STAT_OFF))
 
-static void uart_putc(char c) {
+static void uart_raw(char c) {
     while (UART_STAT & UART_TX_FULL) ;   /* wait for room in the Tx FIFO */
     UART_TX = (unsigned char)c;
+}
+
+/* A bare newline leaves the cursor in the column it was in, so each line
+ * starts further right than the last and the output walks off the screen. A
+ * terminal can translate it, and PuTTY does by default, which is why this went
+ * unnoticed; tio does not, and neither does a plain cat of the tty. Sending
+ * both characters is correct whatever is at the other end, and translating
+ * here rather than in puts covers a newline inside a string as well. */
+static void uart_putc(char c) {
+    if (c == '\n')
+        uart_raw('\r');
+    uart_raw(c);
 }
 
 /* puts without the newline, so a caller printing a label and then a value does
