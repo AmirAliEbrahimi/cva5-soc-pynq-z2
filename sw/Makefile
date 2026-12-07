@@ -21,7 +21,7 @@ RAM_BASE  ?= 0x80000000
 RAM_WORDS ?= 32768
 
 LDSCRIPT  := fpga_link.ld
-HDRS      := soc.h stdio.h
+HDRS      := soc.h stdio.h mip.h
 # --no-warn-rwx-segments: the image is one LOAD segment marked RWX, and that is
 # an accurate description of this hardware. Main memory is a single tdp_ram
 # with no MMU and no protection unit, so there is nothing that could enforce a
@@ -42,7 +42,7 @@ CFLAGS    := -march=$(ARCH) -mabi=$(ABI) -Os -g -ffreestanding -nostdlib -I. \
              -Wl,--build-id=none -Wl,--no-warn-rwx-segments
 COMMON    := crt0.S trap.S puts.c
 
-.PHONY: all ram memtest csrs clean
+.PHONY: all ram memtest csrs spi clean
 all: ram
 
 hello.elf: $(COMMON) hello.c $(HDRS) $(LDSCRIPT)
@@ -59,6 +59,14 @@ csrs.elf: $(COMMON) csrs.c csrs_trap.S $(HDRS) $(LDSCRIPT)
 	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) csrs.c csrs_trap.S -lgcc -o $@
 
 csrs: csrs.elf
+
+# The SPI checks. No trap handler: it polls mip rather than enabling mie, so
+# trap.S's park-forever handler is all it needs. The loopback half wants MOSI
+# jumpered to MISO on the ICSP header; see the note at the top of spi.c.
+spi.elf: $(COMMON) spi.c $(HDRS) $(LDSCRIPT)
+	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) spi.c -lgcc -o $@
+
+spi: spi.elf
 
 # The image the bitstream preloads, so a freshly programmed board prints
 # without a debugger. ram.sim is a by-product of the same tool.
