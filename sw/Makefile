@@ -42,7 +42,7 @@ CFLAGS    := -march=$(ARCH) -mabi=$(ABI) -Os -g -ffreestanding -nostdlib -I. \
              -Wl,--build-id=none -Wl,--no-warn-rwx-segments
 COMMON    := crt0.S trap.S puts.c
 
-.PHONY: all ram memtest csrs spi clean
+.PHONY: all ram memtest csrs spi i2c clean
 all: ram
 
 hello.elf: $(COMMON) hello.c $(HDRS) $(LDSCRIPT)
@@ -67,6 +67,15 @@ spi.elf: $(COMMON) spi.c $(HDRS) $(LDSCRIPT)
 	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) spi.c -lgcc -o $@
 
 spi: spi.elf
+
+# The I2C checks. Registers and a bus scan; no trap handler and no mip, since
+# this master has no interrupt at all. With nothing attached the scan finds
+# nothing and passes, having checked what it can; see the note at the top of
+# i2c.c for the no-wires fixture that proves the pins.
+i2c.elf: $(COMMON) i2c.c $(HDRS) $(LDSCRIPT)
+	$(CC) $(CFLAGS) -T $(LDSCRIPT) $(COMMON) i2c.c -lgcc -o $@
+
+i2c: i2c.elf
 
 # The image the bitstream preloads, so a freshly programmed board prints
 # without a debugger. ram.sim is a by-product of the same tool.
