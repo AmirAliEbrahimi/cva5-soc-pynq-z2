@@ -21,7 +21,7 @@ set INCLUDE_PLIC 1
 set INCLUDE_SPI 1
 
 # The I2C controller, brought out to the Arduino header.
-set INCLUDE_I2C 0
+set INCLUDE_I2C 1
 
 # The hls4ml accelerator and the DMA that feeds it. Its IP is generated outside
 # this repository, so this cannot be turned on until that exists.

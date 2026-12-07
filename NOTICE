@@ -54,6 +54,24 @@ pulp-platform axi_spi_master
     and ties its AXI4 slave port down to the single-beat subset this SoC's
     AXI4-Lite bus issues.
 
+Alex Forencich verilog-i2c
+    third_party/verilog-i2c (submodule), a65be40
+    https://github.com/alexforencich/verilog-i2c
+    MIT License. Full text in third_party/verilog-i2c/COPYING.
+
+    Used unmodified, compiled straight from the submodule rather than
+    vendored; rtl/axi/cva5_i2c_axi.sv is this repository's wrapper around it.
+
+    MIT is the one licence here that is neither Apache nor Solderpad. It is
+    more permissive than both and compatible with anything done with this
+    fork, but it carries no explicit patent grant.
+
+    Upstream deprecated this repository in favour of fpganinja/taxi and a65be40
+    is its final commit, so the pin cannot drift. Kept because the
+    alternatives are worse: taxi is CERN-OHL-S, the strongly reciprocal
+    variant, whose terms would reach this design; and OpenTitan's i2c is
+    Apache-2.0 but arrives with TLUL and the prim library in tow.
+
 lowRISC UART
     rtl/vendor/uart.sv
     Copyright lowRISC contributors.

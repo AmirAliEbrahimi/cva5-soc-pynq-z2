@@ -137,15 +137,29 @@ dict set openhw_ips cva5_spi_axi {
     rtl/axi/cva5_spi_axi.sv
 }
 
+# Alex Forencich's I2C master, in place of Xilinx's axi_iic, and the only
+# peripheral here whose slave port is already AXI4-Lite. MIT, which is the one
+# place this tree departs from Apache or Solderpad: more permissive than both,
+# but with no explicit patent grant. The submodule is deprecated upstream and
+# pinned at its final commit; rtl/axi/cva5_i2c_axi.sv's header says why it is
+# still the best of the options.
+dict set openhw_ips cva5_i2c_axi {
+    third_party/verilog-i2c/rtl/axis_fifo.v
+    third_party/verilog-i2c/rtl/i2c_master.v
+    third_party/verilog-i2c/rtl/i2c_master_axil.v
+    rtl/axi/cva5_i2c_axi.sv
+}
+
 # AXI interfaces Vivado infers from the port names, to be bound to the clock.
 # The crossbar's SPI master port is listed because the port exists on the IP
 # even though nothing is on it until INCLUDE_SPI is set.
-dict set openhw_busifs cva5_axi_xbar {s_axi_cpu s_axi_dbg m_axi_uart m_axi_clint m_axi_plic m_axi_spi}
+dict set openhw_busifs cva5_axi_xbar {s_axi_cpu s_axi_dbg m_axi_uart m_axi_clint m_axi_plic m_axi_spi m_axi_i2c}
 dict set openhw_busifs cva5_uart {s_axi}
 dict set openhw_busifs cva5_clint_axi {s_axi}
 dict set openhw_busifs cva5_plic_axi {s_axi}
 dict set openhw_busifs cva5_irq_concat {}
 dict set openhw_busifs cva5_spi_axi {s_axi}
+dict set openhw_busifs cva5_i2c_axi {s_axi}
 
 # One sentence per IP for the Vivado catalog, which is also what answers
 # IP_Flow 19-11888. Say what the block is and where it came from; the file
@@ -156,6 +170,7 @@ dict set openhw_descs cva5_clint_axi {RISC-V core-local interruptor: mtime, mtim
 dict set openhw_descs cva5_plic_axi {RISC-V platform-level interrupt controller, aggregating device interrupts into the hart's single external interrupt}
 dict set openhw_descs cva5_irq_concat {Device interrupt lines into one vector for cva5_plic_axi, in place of xlconcat; HAS_SRC3 holds the third low when there is no accelerator}
 dict set openhw_descs cva5_spi_axi {SPI master (pulp-platform axi_spi_master) in place of axi_quad_spi: four chip selects, a programmable clock divider and 32-bit TX and RX FIFOs}
+dict set openhw_descs cva5_i2c_axi {I2C master (Alex Forencich verilog-i2c) with command, write and read FIFOs and a runtime prescaler, on open-drain pins}
 
 # IPs with no clk port, so nothing for cva5_ip_metadata to put a FREQ_HZ on.
 set openhw_clockless {cva5_irq_concat}
@@ -188,6 +203,50 @@ foreach ip [dict keys $openhw_ips] {
     # so the interfaces report a clock domain.
     foreach busif [dict get $openhw_busifs $ip] {
         ipx::associate_bus_interfaces -busif $busif -clock clk [ipx::current_core]
+    }
+
+    # The I2C's open-drain pins, as an IIC interface rather than six loose
+    # ports, which is what gets the pad built for us.
+    #
+    # cva5_i2c_axi exposes scl_i/scl_o/scl_t and sda_i/sda_o/sda_t and resolves
+    # no tri-state, because an inferred high-Z inside an IP does not survive
+    # that IP's out-of-context synthesis run (Synth 8-5799; cva5_i2c_axi.sv has
+    # the account). Vivado's block-design wrapper will instantiate the buffers
+    # instead, but only for an *interface* port that declares the _I/_O/_T
+    # triplet, not for three unrelated scalars made external.
+    #
+    # The declaration has to be explicit. Vivado does not infer this interface
+    # from the port names, however they are spelled: packaging this core
+    # reports s_axi, rstn and clk and nothing else. axi_iic does not rely on
+    # inference either, declaring its IIC interface in its component.xml,
+    # which is what this is the equivalent of.
+    if {$ip eq "cva5_i2c_axi"} {
+        set core [ipx::current_core]
+        ipx::add_bus_interface IIC $core
+        set iic [ipx::get_bus_interfaces IIC -of_objects $core]
+        if {[llength $iic] == 0} {
+            error "$ip: ipx::add_bus_interface IIC produced no interface"
+        }
+        set_property bus_type_vlnv        xilinx.com:interface:iic:1.0     $iic
+        set_property abstraction_type_vlnv xilinx.com:interface:iic_rtl:1.0 $iic
+        set_property interface_mode       master                           $iic
+
+        # Logical name in the iic_rtl abstraction -> physical port here. A
+        # wrong logical name fails on the set_property rather than silently
+        # producing a partial interface, which is the failure mode worth
+        # having: a half-mapped interface would export and then come out of
+        # the wrapper without buffers.
+        foreach {logical physical} {SCL_I scl_i SCL_O scl_o SCL_T scl_t
+                                    SDA_I sda_i SDA_O sda_o SDA_T sda_t} {
+            ipx::add_port_map $logical $iic
+            set pm [ipx::get_port_maps $logical -of_objects $iic]
+            if {[llength $pm] == 0} {
+                error "$ip: no port map $logical on the IIC interface"
+            }
+            set_property physical_name $physical $pm
+        }
+        puts "==> $ip: declared IIC interface with\
+[llength [ipx::get_port_maps -of_objects $iic]] port maps"
     }
 
     set clk_hz 100000000
